@@ -53,11 +53,11 @@
   },
   "devDependencies": {
     "@babel/parser": "^8.1.0",
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.65.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "@vitest/coverage-v8": "^5.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "diff": "^9.0.0",
     "electron": "^43.8.12",
     "electron-builder": "^26.18.0",
