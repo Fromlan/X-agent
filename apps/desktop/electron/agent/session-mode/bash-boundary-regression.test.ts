@@ -25,6 +25,7 @@ for (const filename of ["config", "config with spaces", "config=fixture"]) {
   writeFileSync(join(outside, filename), "[user]\nname = outside-fixture\n");
 }
 writeFileSync(join(cwd, "file-list"), `${join(outside, "config").replace(/\\/g, "/")}\n`);
+writeFileSync(join(cwd, "nul-list"), "../outside/config\0");
 writeFileSync(join(cwd, "included-config"), "[user]\nname = inside-fixture\n[include]\npath = ../outside/config\n");
 writeFileSync(join(cwd, "input"), "readonly fixture\n");
 writeFileSync(join(outside, "pattern"), "readonly\n");
@@ -62,6 +63,12 @@ async function toolCallGuard(extension: InlineExtension) {
 }
 
 const writes = [
+  'echo # "\nmkdir hidden\n# "',
+  "find . \\-delete",
+  "git config -f./probe user.name -1",
+  "git config -f./probe user.name --get",
+  "git config -f./probe -- user.name -1",
+  "date -us2020-01-01",
   "git diff --output=leak.patch",
   "git log --output leak.log",
   "git status -c core.pager=touch",
@@ -119,6 +126,10 @@ const writes = [
   "less '+!touch leaked.txt' README.md",
 ];
 const escapes = [
+  "wc --files0-from=nul-list",
+  "wc --files0-f=nul-list",
+  "du --files0-from=nul-list",
+  "find -files0-from nul-list",
   "git --git-dir=../outside/.git status",
   "git --work-tree=../outside status",
   "git -C../outside status",
@@ -201,6 +212,28 @@ describe.each(["ask", "plan", "design"] as const)("%s Bash parameter boundary", 
     const result = runFixtureBash(command);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toBe("readonly fixture\n");
+  });
+  it("keeps Bash comments from hiding a second command behind an ignored quote", async () => {
+    const command = 'echo # "\nprintf hidden\n# "';
+    const ungated = runFixtureBash(command);
+    expect(ungated.status, ungated.stderr).toBe(0);
+    expect(ungated.stdout).toContain("hidden");
+    expect((await guard(command))?.block).toBe(true);
+    expect(await guard("echo '# literal'")).toBeUndefined();
+  });
+  it("blocks a real Git configuration write with an option-shaped value", async () => {
+    const command = `git config -f./probe-${mode} user.name -1`;
+    const ungated = runFixtureBash(command);
+    expect(ungated.status, ungated.stderr).toBe(0);
+    expect(existsSync(join(cwd, `probe-${mode}`))).toBe(true);
+    expect((await guard(command))?.block).toBe(true);
+  });
+  it("blocks indirect external paths consumed by Git Bash wc", async () => {
+    const command = "wc --files0-from=nul-list";
+    const ungated = runFixtureBash(command);
+    expect(ungated.status, ungated.stderr).toBe(0);
+    expect(ungated.stdout).toContain("../outside/config");
+    expect((await guard(command))?.block).toBe(true);
   });
   it.each(["git", "GIT"])("proves real %s attached config reads outside unless its tool entry is blocked", async (head) => {
     const command = `${head} config -f../outside/config --get user.name`;

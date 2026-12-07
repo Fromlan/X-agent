@@ -114,7 +114,7 @@ function hasShellSubstitution(command: string): boolean {
 }
 
 /** Preserve quoted argument boundaries and reject shell syntax we cannot safely classify. */
-function tokenizeShellSegments(command: string): string[][] | null {
+function tokenizeShellSegments(command: string, preserveWindowsPaths = false): string[][] | null {
   const segments: string[][] = [];
   let tokens: string[] = [];
   let token = "";
@@ -142,8 +142,9 @@ function tokenizeShellSegments(command: string): string[][] | null {
       continue;
     }
     if (ch === "'" || ch === '"') { quote = ch; active = true; continue; }
-    // Escaped metacharacters can disguise option names and path traversals; fail closed.
-    if (ch === "\\" && /[\s'";&|{}()<>]/.test(command[i + 1] ?? "")) return null;
+    // Bash ignores quotes in comments and removes unquoted backslashes.
+    // Neither form may change the command boundaries or options after validation.
+    if ((!active && ch === "#") || (ch === "\\" && !preserveWindowsPaths)) return null;
     if (/[{}()<>]/.test(ch)) return null;
     if (ch === "&") {
       if (command[i + 1] !== "&") return null;
@@ -217,21 +218,19 @@ function isReadonlyGit(tokens: readonly string[]): boolean {
     return !op || op === "show" || op === "get-url";
   }
   if (sub === "config") {
-    // Block mutating config writes: `git config name value` or --unset / --add
-    const rest = tokens.slice(i + 1).join(" ");
-    if (/\b--(?:unset|add|remove-section|rename-section|edit|replace-all)\b/i.test(rest)) return false;
-    if (/\b(?:set|unset|edit|remove-section|rename-section)\b/.test(tokens[i + 1] ?? "")) return false;
-    // `git config --get` / `--list` / single-arg get are OK; two+ non-flag args ≈ set
+    // Git treats every argument after the key as a value, even a flag-shaped one.
     const configArgs = tokens.slice(i + 1);
-    const nonFlags: string[] = [];
     for (let j = 0; j < configArgs.length; j += 1) {
       const arg = configArgs[j];
-      const option = arg.split("=")[0];
-      if (option === "-e" || ["--edit", "--unset", "--unset-all", "--add", "--remove-section", "--rename-section", "--replace-all", "--global", "--system", "--includes"].some((unsafe) => option.startsWith("--") && unsafe.startsWith(option))) return false;
-      if (["-f", "--file", "-t", "--type", "--default", "--blob"].includes(arg)) { j += 1; continue; }
-      if (!arg.startsWith("-")) nonFlags.push(arg);
+      if (["-f", "--file", "-t", "--type", "--default", "--blob"].includes(arg)) {
+        if (++j >= configArgs.length) return false;
+        continue;
+      }
+      if (/^(?:-f.+|--(?:file|type|default|blob)=.+)$/.test(arg)) continue;
+      if (/^(?:-[lz]|--(?:get|get-all|get-regexp|list|local|worktree|no-includes|show-origin|show-scope|null|bool|int|path))$/.test(arg)) continue;
+      return j === configArgs.length - 1 && !arg.startsWith("-") && !/^(?:set|unset|edit|remove-section|rename-section)$/.test(arg);
     }
-    return nonFlags.length <= 1;
+    return true;
   }
   return true;
 }
@@ -245,7 +244,7 @@ function hasUnsafeArguments(tokens: readonly string[]): boolean {
   if (args.some((arg) => arg.startsWith("-") && arg.split("=")[0].includes("\\"))) return true;
   const patterns: Record<string, readonly RegExp[]> = {
     git: [/^--(?:output|ext-diff|textconv|filters|exec-path|config-env|paginate)(?:=|$)/, /^-c(?:.|$)/, /^--config(?:=|$)/],
-    find: [/^-(?:delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls|L)$/],
+    find: [/^-(?:delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls|files0-from|L)$/],
     fd: [/^--(?:exec|exec-batch|follow)(?:=|$)/, /^-[^-]*[xXL]/],
     rg: [/^--(?:pre|hostname-bin|follow)(?:=|$)/, /^-[^-]*L/],
     grep: [/^--dereference-recursive(?:=|$)/, /^-[^-]*R/],
@@ -258,7 +257,7 @@ function hasUnsafeArguments(tokens: readonly string[]): boolean {
     ls: [/^--dereference(?:=|$)/, /^-[^-]*L/],
     du: [/^--dereference(?:=|$)/, /^-[^-]*L/],
     less: [/^-[oO](?:.|$)/, /^--(?:log-file|LOG-FILE)(?:=|$)/, /^\+/],
-    date: [/^--set(?:=|$)/, /^-s(?:.|$)/],
+    date: [/^--set(?:=|$)/, /^-[uR]*s/],
   };
   const unsafeLongOptions: Record<string, readonly string[]> = {
     git: ["--output", "--ext-diff", "--textconv", "--filters", "--exec-path", "--config-env", "--paginate"],
@@ -271,13 +270,14 @@ function hasUnsafeArguments(tokens: readonly string[]): boolean {
     tree: ["--outfile"],
     less: ["--log-file", "--LOG-FILE"],
     ls: ["--dereference"],
-    du: ["--dereference"],
+    du: ["--dereference", "--files0-from"],
+    wc: ["--files0-from"],
     date: ["--set"],
   };
   const forbidden = patterns[head] ?? [];
   // Git and GNU utilities accept abbreviated long options; reject unsafe prefixes too.
   return args.some((arg) => forbidden.some((pattern) => pattern.test(arg)) ||
-    (/^--[a-zA-Z-]+(?:=|$)/.test(arg) &&
+    (/^--[a-zA-Z0-9-]+(?:=|$)/.test(arg) &&
       (unsafeLongOptions[head] ?? []).some((option) => option.startsWith(arg.split("=")[0]))));
 }
 
@@ -479,7 +479,9 @@ export function bashCommandEscapesCwd(
   const cleaned = stripShellNoise(command);
   if (!cleaned) return false;
 
-  const segments = tokenizeShellSegments(cleaned);
+  // Standalone path checks also accept native Windows paths. The execution
+  // allowlist independently rejects ambiguous unquoted Bash escapes.
+  const segments = tokenizeShellSegments(cleaned, true);
   if (!segments) return true;
   for (const tokens of segments) {
     const head = tokens[0].toLowerCase();
