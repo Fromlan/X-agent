@@ -85,7 +85,7 @@ Issue 模板位于 `.github/ISSUE_TEMPLATE/`；贡献、安全报告与社区约
 ### 进程与会话
 
 - `electron/main.ts` 是薄入口，动态加载 `app-runtime.ts`。Pi SDK、文件系统、会话、供应商、插件和用量均在主进程。
-- preload 暴露 `window.xAgent` 的 13 个功能分面；renderer 不直接访问 Node。新增 IPC 同步注册表、签名/DTO、handler 和 preload，具体约束见 AGENTS。
+- preload 暴露 `window.xAgent` 的 14 个功能分面（含 2.0 `orchestration`）；renderer 不直接访问 Node。新增 IPC 同步注册表、签名/DTO、handler 和 preload，具体约束见 AGENTS。
 - `session-host.ts` 组合会话能力；`session-lifecycle.ts` 管理创建和替换；`session-mode/` 管理 Ask / Plan / Goal，`session-type-policy.ts` 管理 code / design。
 - Pi SDK 负责模型上下文组装。`DefaultResourceLoader` 发现资源，`createAgentSession` 注册工具，事件经 `agent:event` 转为展示实录。`chat-store` 不构建第二套模型上下文。
 - 切换项目、新建或恢复时先创建候选会话；失败保留当前会话和策略。撤回通过独立 Shadow Git 检查点，必要时降级 write/edit 基线。
@@ -115,6 +115,20 @@ Issue 模板位于 `.github/ISSUE_TEMPLATE/`；贡献、安全报告与社区约
 
 安装、协议、工具及连接排查只维护在 [Godot 插件说明](packages/godot-editor-rpc/README.md)，避免多处复制列表。
 
+### 多 Agent 编排（X-agent 2.0 双轨并行）
+
+迁移期保留现有 `SessionHost` 作为默认入口，通过 `X_AGENT_2=1` 或侧栏「2.0 团队」按钮无损切换 2.0 工作台，数据完全隔离于 `%USERPROFILE%\.x-agent\`（不改动 `~/.pi/agent/`）。完整契约与验收清单见 [X-agent 2.0 制作方案](docs/x-agent-2-production.md)。
+
+| 位置 | 职责 |
+|---|---|
+| `apps/desktop/shared/orchestration/` | 需求、轨道、计划 DAG、尝试、证据、熔断/审批、因果链类型、Schema 与预设团队模板 |
+| `apps/desktop/electron/connectors/` | 本机 CLI 探针、Windows 进程树与孤儿对账、JSON-RPC/ACP 客户端、Codex / Claude Code / DSH 适配器与离线模拟器 |
+| `apps/desktop/electron/orchestration/` | 权威状态机、SQLite WAL/Outbox/FTS5 存储、L0/L1/L2 策略引擎、结构化讨论路由、熔断器、三层记忆与内置 MCP 控制面 |
+| `apps/desktop/electron/workspaces/` | 同盘符短路径候选/子工作区、`.godot/imported/` 预热、敏感文件排除、Godot 安全三方合并与原子检查点交付/恢复 |
+| `apps/desktop/electron/verification/` | Windows 双层存档隔离、Godot 4.7.2 零污染运行期验证桥（输入模拟/视口抓帧/FFmpeg 故事板）与 E1–E3 分级验证器 |
+| `apps/desktop/electron/knowledge/` | 脱离 Pi 的本地 `godot-docs-4-7` 检索与章节读取服务（经 MCP 供外部 Agent 共用） |
+| `apps/desktop/src/components/orchestration/` | Graphite 2.0 三栏工作台（需求队列、连接式进度轨道与单焦点卡片、下划线检查器） |
+
 ### 持久化与构建
 
 数据位于 `~/.pi/agent/`；X-agent 的偏好、供应商、用量、会话、检查点、计划和目标记录与 Pi CLI 分开，`auth.json` / `models.json` / `settings.json` 共用。原子写、串行化和密文保护约束见 AGENTS。
@@ -131,6 +145,7 @@ Issue 模板位于 `.github/ISSUE_TEMPLATE/`；贡献、安全报告与社区约
 | [docs/agent-context.md](docs/agent-context.md) | 模型上下文加载与运行时维护 |
 | [docs/context.md](docs/context.md) | 领域词表、模块索引与恢复契约 |
 | [docs/design.md](docs/design.md) | 桌面主题、几何、布局与动效 |
+| [docs/x-agent-2-production.md](docs/x-agent-2-production.md) | X-agent 2.0 多 Agent 协作设计、模块边界与验收清单 |
 | [docs/pi-plugin-guide.md](docs/pi-plugin-guide.md) | 桌面端的 Pi 资源管理与加载边界 |
 | [docs/roadmap.md](docs/roadmap.md) | 后续候选方向；任务状态以 Issue / PR 为准 |
 | [docs/maintenance.md](docs/maintenance.md) | 维护节奏、文档对齐与分支清理 |

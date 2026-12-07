@@ -77,4 +77,5 @@
 | Godot 安装、连接与工具 | [Godot 插件说明](../packages/godot-editor-rpc/README.md) |
 | Pi 扩展与内置技能包 | [Pi 扩展指南](pi-plugin-guide.md)、[godot-pi](../packages/godot-pi/README.md) |
 | UI 主题与布局 | [设计系统](design.md) |
+| 2.0 多 Agent 方案与验收 | [X-agent 2.0 制作方案](x-agent-2-production.md) |
 | 日常维护与分支清理 | [维护说明](maintenance.md) |

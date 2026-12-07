@@ -1,7 +1,7 @@
 # AGENTS.md
 
 > 编码助手在本仓库工作时的入口指引。只记录「不查就会猜错 / 容易踩坑」的事实，不再重复各文档全文。
-> 更多指引：协作与发布流程 `CLAUDE.md`、开发与验证速查 `docs/agent.md`、模型上下文原理 `docs/agent-context.md`、领域词表 `docs/context.md`、设计规范 `docs/design.md`。
+> 更多指引：协作与发布流程 `CLAUDE.md`、开发与验证速查 `docs/agent.md`、模型上下文原理 `docs/agent-context.md`、领域词表 `docs/context.md`、设计规范 `docs/design.md`、2.0 多 Agent 方案 `docs/x-agent-2-production.md`。
 > 上下文入口按目录选择一个文件：优先 `AGENTS.override.md`，然后 `AGENTS.md` / `CLAUDE.md`；X-agent 仅在该目录没有这些入口时补充单数 `AGENT.md`。选中的文件**全文**进入模型上下文；`docs/agent.md`、`docs/context.md` 等文档需按需读取，详见 `docs/agent-context.md`。
 
 ## 仓库结构（先记住这两点）
@@ -42,7 +42,7 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 ## 架构约束（改代码前必读）
 
 - 三进程边界：Pi SDK / 文件系统 / 会话 / 模型 / 供应商 / 插件 / 用量 / 文档检索**全在主进程**；renderer 只能经 `window.xAgent.*` 调用，**禁止直接访问 Node API**（`contextIsolation` 开、`nodeIntegration` 关、主窗口 **`sandbox: true`**——preload 构建为 CJS 单文件，`electron.vite.config.ts` 中关闭 externalizeDeps，仅依赖 electron 受限 API；改 preload 依赖时不得引入需运行时 require 的包）。
-- **新增/改名 IPC 必须同步四处**：`shared/ipc-channels.ts`（channel 注册表）+ `shared/ipc-invoke-map.ts`（签名与分面，DTO 经 `shared/ipc.ts` 导出）+ `electron/ipc/register-*-ipc.ts`（handler，由 `register-ipc-handlers.ts` 组合）+ `electron/preload.ts`（bridge）。`window.xAgent` 暴露 13 个分面：`workspace` / `turn` / `plan` / `session` / `prefs` / `appReport` / `godot` / `updates` / `files` / `provider` / `plugin` / `package` / `usage`；扁平 IPC 方法已移除，新增调用必须归入分面。`onEvent` / `notifyAppReady` 是事件订阅与启动通知。
+- **新增/改名 IPC 必须同步四处**：`shared/ipc-channels.ts`（channel 注册表）+ `shared/ipc-invoke-map.ts`（签名与分面，DTO 经 `shared/ipc.ts` 导出）+ `electron/ipc/register-*-ipc.ts`（handler，由 `register-ipc-handlers.ts` 组合）+ `electron/preload.ts`（bridge）。`window.xAgent` 暴露 14 个分面：`workspace` / `turn` / `plan` / `session` / `prefs` / `appReport` / `godot` / `updates` / `files` / `provider` / `plugin` / `package` / `usage` / `orchestration`；扁平 IPC 方法已移除，新增调用必须归入分面。`onEvent` / `notifyAppReady` 与 `orchestration.onSnapshot` 负责事件订阅与启动通知。
 - **全部 IPC handler 经统一 sender 校验**（`electron/ipc/register-ipc.ts` 的 `handle()` 包装器：主窗口 webContents + frame origin 匹配），新增 handler 无需额外处理；主进程对外发起的网络请求（模型探测等）须过 `external-url.ts` 的 URL 校验（仅公网 http(s)）。
 - 上下文组装由 Pi SDK（`@earendil-works/pi-coding-agent`）完成，**不要手写 system prompt**。
 - 别名：renderer 用 `@/` → `src`、`@shared/` → `shared`；Node 侧仅 `@shared/`。`main.ts` 是薄入口，重逻辑动态 import `app-runtime`。
@@ -67,6 +67,7 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 - **撤回按 diff 路径还原**：只还原 target→HEAD 之间变化过的文件，回合期间用户手动编辑且 Agent 未触碰的路径保留；检查点仓库有 reflog expire + `gc --auto` 防膨胀；persistDirty 为**增量落盘**（dirtyTurns / droppedTurns，`loadFromSession` 先删后合）；`.git.__xagent_shadow__` 崩溃残留由启动扫描（`recoverAllDisabledNestedGit`）恢复。
 - **撤回与发送互斥**：从准备检查点到 Pi 完成预检期间拒绝重复发送及撤回。流中撤回先中止并等待结算，再与会话切换共用 `runReplaceExclusive` 校验当前分支、导航与还原。不能持锁等待结算。撤回后丢弃未绑定的 pending pre-sha。
 - 关键时序：Pi 在 `message_end` 之后才 `appendMessage`——active user / Shadow pre **必须在该 append 之后绑定**（`tool_execution_start` / `queueMicrotask`），不能在 `message_start` 取 leaf。
+- **X-agent 2.0 双轨数据隔离**：2.0 多 Agent 编排数据完全隔离在 `%USERPROFILE%\.x-agent\`（`orchestration.sqlite` WAL + FTS5、个人/角色 Markdown 记忆与脱敏诊断导出；环境变量 `X_AGENT_2_HOME` 可重定向）及项目 `<project>\.x-agent\memory\`，与 `~/.pi/agent/` 零交叉；通过 `X_AGENT_2=1` 或侧栏「2.0 团队」入口切换，关闭即可无损回到 1.x 单会话工作流。
 
 ## 技能与插件
 

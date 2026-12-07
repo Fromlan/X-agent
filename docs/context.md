@@ -11,7 +11,7 @@
 | 会话模式 | Agent / Ask / Plan / Goal 互斥；Ask 和 Plan 只读，Plan 额外允许 `write_plan`，Goal 按条件与预算评估续轮 | `session-mode/`、`apps/desktop/shared/mode-tools.ts` |
 | 模式控制器 | 管理模式共享状态和互锁，委托 Ask / Plan / Goal 子控制器，并按会话类型合成工具集与提示 | `session-mode/controller.ts` |
 | 工作区生命周期 | 打开、恢复、新建和关闭会话；候选会话初始化成功后才替换当前会话 | `session-lifecycle.ts`、`session-host.ts` |
-| 工作区与回合分面 | `window.xAgent` 的 13 个功能分面；renderer 通过它们调用主进程，扁平 IPC 方法已移除 | `apps/desktop/shared/ipc-invoke-map.ts`、`apps/desktop/electron/preload.ts` |
+| 工作区与回合分面 | `window.xAgent` 的 14 个功能分面（含 2.0 `orchestration`）；renderer 通过它们调用主进程，扁平 IPC 方法已移除 | `apps/desktop/shared/ipc-invoke-map.ts`、`apps/desktop/electron/preload.ts` |
 | 项目侧栏身份 | 项目按规范化路径分组，并维护显示名、隐藏状态及会话删除后的回退 | `apps/desktop/shared/project-path.ts`、`apps/desktop/src/lib/group-sessions.ts` |
 | 计划文件 | Plan 模式默认写入应用计划目录，可保存至项目 `.pi/plans/`；右栏负责编辑和执行入口 | `session-mode/plan-tools.ts`、`apps/desktop/src/components/right-panel/PlanTab.tsx` |
 | 会话自动标题 | 首轮结束后确保会话有标题，由模型摘要或本地截断兜底 | `session-title.ts` |
@@ -40,6 +40,20 @@
 | Goal 证据与账本 | 评估关联工具调用、结果与错误；评估费用计入实际用量。预算是续轮停止阈值，暂停保留费用，撤回只回滚被放弃分支的预算 | `session-mode/goal-evaluator.ts`、`session-mode/goal-controller.ts`、`session-mode/goal-journal.ts` |
 | 本地诊断包 | 匿名状态、操作枚举及耗时；最多保留 100 条事件和独立的最近失败状态。不含对话、源码、路径、密钥与原始错误正文，不自动上传 | `apps/desktop/electron/boot/diagnostics.ts`、`apps/desktop/shared/diagnostics.ts` |
 | 模型探测传输 | 连接时检查 DNS，拒绝重定向，每候选 8 秒、2 MiB 上限；不代表 Pi SDK 的所有传输均受同一保护 | `public-http.ts`、`model-fetch.ts` |
+
+## 多 Agent 编排（X-agent 2.0）
+
+2.0 编排层与 1.x `SessionHost` 双轨共存，状态与记忆持久化隔离在 `%USERPROFILE%\.x-agent\` 与 `<project>\.x-agent\memory\`，不触碰 `~/.pi/agent/`；详述见 [X-agent 2.0 制作方案](x-agent-2-production.md)。
+
+| 概念 | 含义 | 主要位置 |
+|---|---|---|
+| 编排契约与预设 | 需求生命周期状态机、Quick/Standard/Full 分级轨道、计划版本 DAG、因果事件与预设团队模板 | `apps/desktop/shared/orchestration/` |
+| 外部 Agent 连接器 | 本机 `codex` / `claude` / `dsh` 零推理探针、Windows 进程树与 `pid + createTime` 孤儿对账、JSON-RPC/ACP 客户端与离线模拟器 | `apps/desktop/electron/connectors/` |
+| 编排运行时与控制面 | `node:sqlite` WAL/Outbox/FTS5 持久化、L0/L1/L2 权限策略引擎、结构化 MCP 讨论路由（防 `@` 误触发与防死循环）、4 类熔断与三层长期记忆 | `apps/desktop/electron/orchestration/` |
+| 候选/子工作区与安全交付 | 同盘符短路径工作区、并行写者独立沙箱、`.godot/imported/` 预热、`.tscn/.uid` 合并保护、正式编辑器未保存检查与原子检查点交付/恢复 | `apps/desktop/electron/workspaces/` |
+| Godot 运行期验证桥 | `APPDATA` + 临时 `override.cfg` 双层存档隔离、零 `project.godot` 污染运行期注入、`Input.parse_input_event`、视口 PNG/FFmpeg 故事板与 E1–E3 验证器 | `apps/desktop/electron/verification/` |
+| 解耦知识服务 | 从 `packages/godot-pi` 解耦的本地 `godot-docs-4-7` 检索与全文读取服务，通过内置 MCP 与右栏文档面板共用 | `apps/desktop/electron/knowledge/godot-docs-service.ts` |
+| 2.0 双轨工作台 | 经 `window.xAgent.orchestration` 驱动的三栏 Graphite 工作台，支持与 1.x 单会话无缝切换 | `apps/desktop/src/components/orchestration/`、`apps/desktop/src/hooks/useOrchestration.ts`、`apps/desktop/src/styles/orchestration.css` |
 
 ## 打包范围
 
