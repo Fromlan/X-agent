@@ -57,8 +57,9 @@ interface MockOverrides {
 
 function makeHost(overrides: MockOverrides = {}) {
   const setStatus = vi.fn();
-  const isPreparing = vi.fn(() => false);
-  const setPreparing = vi.fn();
+  let preparing = false;
+  const isPreparing = vi.fn(() => preparing);
+  const setPreparing = vi.fn((value: boolean) => { preparing = value; });
   const prepareShadowCheckpoint = vi.fn(async () => {});
   const resetTruncationRetries =
     overrides.resetTruncationRetries ?? vi.fn();
@@ -154,7 +155,7 @@ describe("runSessionPrompt", () => {
     expect(session.prompt).toHaveBeenCalledTimes(1);
     const [sentText, opts] = session.prompt.mock.calls[0]!;
     expect(sentText).toBe("/custom arg");
-    expect(opts).toEqual({ images: undefined });
+    expect(opts).toEqual({ images: undefined, preflightResult: expect.any(Function) });
   });
 
   it("wraps /template via promptTemplates and calls session.prompt", async () => {
@@ -171,7 +172,7 @@ describe("runSessionPrompt", () => {
     expect(session.prompt).toHaveBeenCalledTimes(1);
     const [sentText, opts] = session.prompt.mock.calls[0]!;
     expect(sentText).toMatch(/^<prompt name="summary"/);
-    expect(opts).toEqual({ images: undefined });
+    expect(opts).toEqual({ images: undefined, preflightResult: expect.any(Function) });
   });
 
   it("steers into active stream without preparing shadow checkpoint", async () => {
@@ -198,9 +199,42 @@ describe("runSessionPrompt", () => {
     // Yield once so the prepare branch reaches setPreparing(true).
     await Promise.resolve();
     expect(ctx.setPreparing).toHaveBeenLastCalledWith(true);
+    expect(await runSessionPrompt(ctx.host, { text: "second" })).toMatchObject({ ok: false });
+    expect(ctx.prepareShadowCheckpoint).toHaveBeenCalledTimes(1);
     resolveCheckpoint!();
     await promise;
     expect(ctx.setPreparing).toHaveBeenLastCalledWith(false);
+  });
+
+  it("reserves the checkpoint through async SDK preflight and releases it before the response", async () => {
+    const session = makeSession();
+    ctx = makeHost({ bundle: makeBundle(session) });
+    const firstRun = Promise.withResolvers<void>();
+    session.prompt.mockImplementationOnce(() => firstRun.promise);
+    const first = runSessionPrompt(ctx.host, { text: "first" });
+    await Promise.resolve();
+    const opts = session.prompt.mock.calls[0]![1];
+    expect(ctx.host.isPreparing()).toBe(true);
+    expect((await runSessionPrompt(ctx.host, { text: "duplicate" })).ok).toBe(false);
+    expect(ctx.prepareShadowCheckpoint).toHaveBeenCalledTimes(1);
+    // Pi enters streaming before before_agent_start and image handling finish.
+    session.isStreaming = true;
+    expect(await runSessionPrompt(ctx.host, { text: "steer" })).toEqual({ ok: true });
+    expect(session.prompt).toHaveBeenLastCalledWith("steer", expect.objectContaining({ streamingBehavior: "steer" }));
+    expect(ctx.host.isPreparing()).toBe(true);
+    opts.preflightResult("started");
+    expect(ctx.host.isPreparing()).toBe(false);
+
+    session.isStreaming = false;
+    const nextRun = Promise.withResolvers<void>();
+    session.prompt.mockImplementationOnce(() => nextRun.promise);
+    const next = runSessionPrompt(ctx.host, { text: "next" });
+    firstRun.resolve();
+    await first;
+    expect(ctx.host.isPreparing()).toBe(true);
+    nextRun.resolve();
+    await next;
+    expect(ctx.host.isPreparing()).toBe(false);
   });
 
   it("returns '会话已切换' when bundle switches during shadow prepare", async () => {
@@ -231,5 +265,6 @@ describe("runSessionPrompt", () => {
     const result = await runSessionPrompt(ctx.host, { text: "trigger" });
     expect(result).toEqual({ ok: false, error: "boom" });
     expect(ctx.setStatus).toHaveBeenCalledWith("error", "boom");
+    expect(ctx.host.isPreparing()).toBe(false);
   });
 });

@@ -43,10 +43,20 @@ export function resolveUserEntryId(
   }
   const editorText = extractMessageText(msg);
   if (!editorText) return { ok: false, error: "用户消息为空" };
+  // Pi retains abandoned branches in getEntry(). A stale dialog must never
+  // navigate back to one of them or restore its files over the current branch.
+  if (!sm.getBranch().some((item) => item.id === entryId)) {
+    return { ok: false, error: "这条消息已不在当前对话中，请重新选择。" };
+  }
   return { ok: true, entryId, editorText };
 }
 
 export class RetractOrchestrator {
+  private restoring = false;
+
+  /** Exclude new prompts while navigation or file restoration is in flight. */
+  get isRestoring(): boolean { return this.restoring; }
+
   constructor(private readonly getHost: () => RetractOrchestratorHost) {}
 
   private host(): RetractOrchestratorHost {
@@ -126,77 +136,106 @@ export class RetractOrchestrator {
     options?: RetractOptions,
   ): Promise<RetractResult> {
     const h = this.host();
-    if (!h.getBundle()) return { ok: false, error: "尚未打开项目" };
+    const bundle = h.getBundle();
+    if (!bundle) return { ok: false, error: "尚未打开项目" };
     // 竞态硬闸：prompt 正处于 prepare→session.prompt 过渡窗口时拒绝撤回。
     // （该窗口内 isStreaming 仍为 false，abort 会空转，navigateTree 会与新
     //   一轮 prompt 交错；pendingPreSha 也可能被错绑。）
-    if (h.isPromptPreparing?.()) {
+    if (h.isPromptPreparing()) {
       return { ok: false, error: "消息发送中，请稍后再试" };
     }
-    const resolved = this.resolveUserEntryId(entryId);
+    if (this.restoring) return { ok: false, error: "正在撤回，请稍后再试。" };
+    const resolved = resolveUserEntryId(bundle, entryId);
     if (!resolved.ok) return { ok: false, error: resolved.error };
 
-    const undoFiles = options?.undoFiles !== false;
-    const { session } = h.getBundle()!;
-    const sm = session.sessionManager;
-
+    const { session } = bundle;
+    this.restoring = true;
     try {
       if (session.isStreaming) {
         await session.abort();
-        h.setStatus("idle");
+        if (h.getBundle()?.session !== session) return { ok: false, error: "会话已切换" };
+        // Settlement runs auto-maintenance on the same replacement queue.
+        // Waiting inside runReplaceExclusive would deadlock.
+        await h.waitForSettlement();
+        if (h.getBundle()?.session !== session) return { ok: false, error: "会话已切换" };
+        if (!session.isStreaming) h.setStatus("idle");
       }
 
-      // 预扫必须在 navigate 之前：nav 后 abandoned write/edit 不在 active branch。
-      // 这是撤回撤销的硬时序,集中在 CompositeRestoreSource.scan 一处文档化.
-      // Goal budget rollback also needs abandoned user entry ids from this scan.
-      const sources = new CompositeRestoreSource([h.shadowCheckpoints, h.fileTracker]);
-      const pendingScan = sources.scan(sm, resolved.entryId);
-
-      const nav = await session.navigateTree(resolved.entryId, {
-        summarize: false,
+      return await h.runReplaceExclusive(async () => {
+        if (h.getBundle()?.session !== session) return { ok: false, error: "会话已切换" };
+        if (h.isPromptPreparing() || session.isStreaming) {
+          return { ok: false, error: "会话忙，请稍后再试。" };
+        }
+        // A queued operation or abort-triggered maintenance may have changed the branch.
+        const current = resolveUserEntryId(bundle, entryId);
+        if (!current.ok) return current;
+        return this.restoreUnderLock(h, session, current, options?.undoFiles !== false);
       });
-      if (nav.cancelled) {
-        return { ok: false, error: "撤回已取消" };
-      }
-
-      let restoreReport: RetractResult["restoreReport"];
-      if (undoFiles) {
-        const attempt = await sources.restore(sm, resolved.entryId, pendingScan);
-        restoreReport = attempt.report;
-        h.fileTracker.dropBaselinesForTurns(pendingScan.userEntryIds);
-        h.fileTracker.persistDirty(sm);
-      } else {
-        // B10: 不做磁盘还原，但仍清理基线 / 检查点元数据并持久化，
-        // 避免被废弃 turn 的字节快照随后续 turn_end 反复全量落盘。
-        h.fileTracker.dropBaselinesForTurns(pendingScan.userEntryIds);
-        h.fileTracker.persistDirty(sm);
-        h.shadowCheckpoints.pruneAbandonedTurns(
-          resolved.entryId,
-          pendingScan.userEntryIds,
-        );
-        h.shadowCheckpoints.persistDirty(sm);
-      }
-
-      // 撤回后旧 leaf 不再属于 active branch；下一次 user_message 事件再赋新 id。
-      // 同时丢弃未绑定的 pending pre SHA，避免旧 pre 复活到新 turn。
-      h.fileTracker.setActiveUserEntryId(null);
-      h.shadowCheckpoints.discardPendingPre();
-      h.pruneToolDetailsToBranch();
-      h.emitHistoryReplace();
-      h.emitUsageUpdate();
-      h.setStatus("idle");
-      h.onRetractSuccess?.(pendingScan.userEntryIds);
-
-      return {
-        ok: true,
-        editorText: nav.editorText ?? resolved.editorText,
-        restoreReport,
-      };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      h.setStatus("error", message);
+      if (h.getBundle()?.session === session) h.setStatus("error", message);
       return { ok: false, error: message };
+    } finally {
+      this.restoring = false;
     }
+  }
+
+  /** Keep shared file trackers bound to the same workspace through navigation and disk restore. */
+  private async restoreUnderLock(
+    h: RetractOrchestratorHost,
+    session: AgentSession,
+    resolved: Extract<ResolvedUserEntry, { ok: true }>,
+    undoFiles: boolean,
+  ): Promise<RetractResult> {
+    const sm = session.sessionManager;
+    // 预扫必须在 navigate 之前：nav 后 abandoned write/edit 不在 active branch。
+    // 这是撤回撤销的硬时序,集中在 CompositeRestoreSource.scan 一处文档化.
+    // Goal budget rollback also needs abandoned user entry ids from this scan.
+    const sources = new CompositeRestoreSource([h.shadowCheckpoints, h.fileTracker]);
+    const pendingScan = sources.scan(sm, resolved.entryId);
+
+    const nav = await session.navigateTree(resolved.entryId, {
+      summarize: false,
+    });
+    if (h.getBundle()?.session !== session) return { ok: false, error: "会话已切换" };
+    if (nav.cancelled) {
+      return { ok: false, error: "撤回已取消" };
+    }
+
+    let restoreReport: RetractResult["restoreReport"];
+    if (undoFiles) {
+      const attempt = await sources.restore(sm, resolved.entryId, pendingScan);
+      if (h.getBundle()?.session !== session) return { ok: false, error: "会话已切换" };
+      restoreReport = attempt.report;
+      h.fileTracker.dropBaselinesForTurns(pendingScan.userEntryIds);
+      h.fileTracker.persistDirty(sm);
+    } else {
+      // B10: 不做磁盘还原，但仍清理基线 / 检查点元数据并持久化，
+      // 避免被废弃 turn 的字节快照随后续 turn_end 反复全量落盘。
+      h.fileTracker.dropBaselinesForTurns(pendingScan.userEntryIds);
+      h.fileTracker.persistDirty(sm);
+      h.shadowCheckpoints.pruneAbandonedTurns(
+        resolved.entryId,
+        pendingScan.userEntryIds,
+      );
+      h.shadowCheckpoints.persistDirty(sm);
+    }
+
+    // 撤回后旧 leaf 不再属于 active branch；下一次 user_message 事件再赋新 id。
+    // 同时丢弃未绑定的 pending pre SHA，避免旧 pre 复活到新 turn。
+    h.fileTracker.setActiveUserEntryId(null);
+    h.shadowCheckpoints.discardPendingPre();
+    h.pruneToolDetailsToBranch();
+    h.emitHistoryReplace();
+    h.emitUsageUpdate();
+    h.setStatus("idle");
+    h.onRetractSuccess?.(pendingScan.userEntryIds);
+
+    return {
+      ok: true,
+      editorText: nav.editorText ?? resolved.editorText,
+      restoreReport,
+    };
   }
 
   async editAndResend(
@@ -204,7 +243,9 @@ export class RetractOrchestrator {
     text: string,
     options?: RetractOptions,
   ): Promise<RetractResult> {
-    const resolved = this.resolveUserEntryId(entryId);
+    const h = this.host();
+    const bundle = h.getBundle();
+    const resolved = resolveUserEntryId(bundle, entryId);
     if (!resolved.ok) return { ok: false, error: resolved.error };
     const trimmed = restoreEditedDeepSeekDocuments(resolved.editorText, text).trim();
     if (!trimmed) return { ok: false, error: "消息不能为空" };
@@ -212,7 +253,8 @@ export class RetractOrchestrator {
     const retract = await this.retract(entryId, options);
     if (!retract.ok) return retract;
 
-    const prompted = await this.host().prompt(trimmed);
+    if (h.getBundle() !== bundle) return { ...retract, ok: false, error: "会话已切换", editorText: trimmed };
+    const prompted = await h.prompt(trimmed);
     if (!prompted.ok) {
       return {
         ok: false,
@@ -228,7 +270,9 @@ export class RetractOrchestrator {
     entryId: string,
     options?: RetractOptions,
   ): Promise<RetractResult> {
-    const resolved = this.resolveUserEntryId(entryId);
+    const h = this.host();
+    const bundle = h.getBundle();
+    const resolved = resolveUserEntryId(bundle, entryId);
     if (!resolved.ok) return { ok: false, error: resolved.error };
 
     const retract = await this.retract(entryId, options);
@@ -237,7 +281,8 @@ export class RetractOrchestrator {
     const text = (retract.editorText ?? resolved.editorText).trim();
     if (!text) return { ok: false, error: "用户消息为空" };
 
-    const prompted = await this.host().prompt(text);
+    if (h.getBundle() !== bundle) return { ...retract, ok: false, error: "会话已切换", editorText: text };
+    const prompted = await h.prompt(text);
     if (!prompted.ok) {
       return {
         ok: false,

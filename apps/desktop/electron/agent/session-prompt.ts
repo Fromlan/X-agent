@@ -63,6 +63,10 @@ export async function runSessionPrompt(
   if (payload?.expectedSessionId !== undefined && payload.expectedSessionId !== bundle.session.sessionId) {
     return { ok: false, error: "会话已切换，已取消延迟发送的消息。" };
   }
+  // A second request must not replace the pending checkpoint of the first.
+  if (host.isPreparing() && !bundle.session.isStreaming) {
+    return { ok: false, error: "上一条消息正在准备，请稍后再发送。" };
+  }
   const text = (payload?.text ?? "").trim();
   const images = payload?.images;
   if (!text && (!images || images.length === 0)) {
@@ -112,22 +116,28 @@ export async function runSessionPrompt(
       donePi();
     } else {
       dbgLog("session", "prompt: prepare shadow checkpoint…");
-      // 进入 prepare→prompt 过渡窗口:期间拒绝撤回(见 RetractOrchestrator)。
-      // 标志在 prepare 结束后立即释放(此后同步进入 session.prompt,
-      // streaming 为 true,撤回走 abort 路径)。
+      // Pi awaits input hooks and auth before it marks a run active. Protect
+      // the checkpoint across those awaits, but not the model's response.
       host.setPreparing(true);
+      let preparing = true;
+      /** A completed run must not release a later prompt's reservation. */
+      const release = (): void => {
+        if (!preparing) return;
+        preparing = false;
+        host.setPreparing(false);
+      };
       try {
         await host.prepareShadowCheckpoint();
+        doneShadow();
+        if (host.getBundle() !== bundle) {
+          dbgLog("session", "prompt aborted: bundle switched during shadow");
+          return { ok: false, error: "会话已切换" };
+        }
+        await session.prompt(sendText, { images, preflightResult: release });
+        donePi();
       } finally {
-        host.setPreparing(false);
+        release();
       }
-      doneShadow();
-      if (host.getBundle() !== bundle) {
-        dbgLog("session", "prompt aborted: bundle switched during shadow");
-        return { ok: false, error: "会话已切换" };
-      }
-      await session.prompt(sendText, { images });
-      donePi();
     }
     if (host.getBundle() !== bundle) {
       dbgLog("session", "prompt aborted: bundle switched after pi");

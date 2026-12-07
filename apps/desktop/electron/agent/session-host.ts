@@ -186,6 +186,7 @@ export class SessionHost {
       ...this.asResourceState(),
       ...this.asEventBus(),
       ...this.asCwdLock(),
+      waitForSettlement: () => this.waitForSettlement(),
     }));
     this.lifecycle = new SessionLifecycle(() => ({
       ...this.asResourceState(),
@@ -728,6 +729,9 @@ export class SessionHost {
    * retry surface through `SessionPromptHost`.
    */
   async prompt(payload: PromptPayload): Promise<PromptResult> {
+    if (this.retractOrchestrator.isRestoring) {
+      return { ok: false, error: "正在撤回，请稍后再发送。" };
+    }
     if (this.settlementToken !== null || this.maintenanceActive) {
       return { ok: false, error: "会话维护中，请等待完成后再发送" };
     }
@@ -761,17 +765,20 @@ export class SessionHost {
     return runSessionAbort(this.abortHost());
   }
 
+  /** Both explicit abort and retract must wait outside the replacement lock. */
+  private async waitForSettlement(): Promise<void> {
+    const wasSettling = this.settlementToken !== null;
+    await this.settlementCompletion;
+    await this.replaceChain;
+    if (wasSettling && this.status === "error") throw new Error(this.lastError ?? "回合结算失败");
+  }
+
   /** Internal helper: build the SessionAbortHost closure for `abort()`. */
   private abortHost(): SessionAbortHost {
     return {
       getBundle: () => this.bundle,
       setStatus: (status, error) => this.setStatus(status, error),
-      waitForSettlement: async () => {
-        const wasSettling = this.settlementToken !== null;
-        await this.settlementCompletion;
-        await this.replaceChain;
-        if (wasSettling && this.status === "error") throw new Error(this.lastError ?? "回合结算失败");
-      },
+      waitForSettlement: () => this.waitForSettlement(),
       emitReplaceableNotice: (replaceKey, text, level) =>
         this.emitReplaceableNotice(replaceKey, text, level),
     };

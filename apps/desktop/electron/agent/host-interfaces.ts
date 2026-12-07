@@ -133,5 +133,8 @@ export type RetractOrchestratorHost = Pick<
   Pick<EventBus, "setStatus" | "emitHistoryReplace" | "emitUsageUpdate"> &
   Pick<
     CwdLock,
-    "pruneToolDetailsToBranch" | "prompt" | "promptPreparing" | "isPromptPreparing" | "onRetractSuccess"
-  >;
+    "pruneToolDetailsToBranch" | "prompt" | "isPromptPreparing" | "onRetractSuccess" | "runReplaceExclusive"
+  > & {
+    /** Finish abort-triggered checkpoint maintenance before taking the replacement lock. */
+    waitForSettlement(): Promise<void>;
+  };
