@@ -123,6 +123,47 @@ export const IPC_CHANNELS = {
   /** Renderer signals first paint so splash can reveal the main window. */
   appReady: "appReady",
 
+  // X-agent 2.0 multi-agent orchestration workbench (electron/ipc/register-orchestration-ipc.ts)
+  orchGetSnapshot: "orchGetSnapshot",
+  orchSetEnabled: "orchSetEnabled",
+  orchSetProject: "orchSetProject",
+  orchPickProject: "orchPickProject",
+  orchProbeEnvironment: "orchProbeEnvironment",
+  orchApplyTeamPreset: "orchApplyTeamPreset",
+  orchSaveTeamConfig: "orchSaveTeamConfig",
+  orchSwapRoleAgent: "orchSwapRoleAgent",
+  orchUpdateCircuitBreaker: "orchUpdateCircuitBreaker",
+  orchResumeAfterRestart: "orchResumeAfterRestart",
+  orchEnqueueRequirement: "orchEnqueueRequirement",
+  orchShelveForHotfix: "orchShelveForHotfix",
+  orchResumeShelved: "orchResumeShelved",
+  orchEnablePreResearch: "orchEnablePreResearch",
+  orchSendLeadDirective: "orchSendLeadDirective",
+  orchRunLeadTurn: "orchRunLeadTurn",
+  orchPauseMember: "orchPauseMember",
+  orchResumeMember: "orchResumeMember",
+  orchNudgeMember: "orchNudgeMember",
+  orchSubmitDesignOptions: "orchSubmitDesignOptions",
+  orchSelectDesignOption: "orchSelectDesignOption",
+  orchSubmitPlan: "orchSubmitPlan",
+  orchApprovePlan: "orchApprovePlan",
+  orchRequestCoreChange: "orchRequestCoreChange",
+  orchDispatchReadyTasks: "orchDispatchReadyTasks",
+  orchDecideApproval: "orchDecideApproval",
+  orchResolveCircuitBreaker: "orchResolveCircuitBreaker",
+  orchRunVerification: "orchRunVerification",
+  orchRecordReview: "orchRecordReview",
+  orchDeliverCandidate: "orchDeliverCandidate",
+  orchRestoreDelivery: "orchRestoreDelivery",
+  orchRequestInScopeRework: "orchRequestInScopeRework",
+  orchConfirmDelivery: "orchConfirmDelivery",
+  orchUpdateMemory: "orchUpdateMemory",
+  orchDeleteMemory: "orchDeleteMemory",
+  orchSearchGodotDocs: "orchSearchGodotDocs",
+  orchReadGodotDoc: "orchReadGodotDoc",
+  orchPreviewHandoff: "orchPreviewHandoff",
+  orchExportDiagnostics: "orchExportDiagnostics",
+
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -135,4 +176,5 @@ export const IPC_EVENTS = {
   agentEvent: "agent:event",
   updateStatus: "update:status",
   godotStatus: "godot:status",
+  orchestrationSnapshot: "orchestration:snapshot",
 } as const;

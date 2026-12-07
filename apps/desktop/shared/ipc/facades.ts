@@ -23,6 +23,7 @@ export {
   type PluginApi,
   type PackageApi,
   type UsageApi,
+  type OrchestrationApi,
   type XAgentApi,
   type SenderUntrustedError,
   type IpcInvokeResult,

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { AppUpdateStatus, GodotRpcStatusDto, PromptPayload, UiAgentEvent, XAgentApi } from "../shared/ipc";
+import type { OrchestrationSnapshot } from "../shared/orchestration";
 import { IPC_CHANNELS, IPC_EVENTS } from "../shared/ipc-channels";
 import { dbgLog, dbgTimer } from "../shared/debug-log";
 import { mountXAgentPath } from "./preload-path-helper";
@@ -72,6 +73,16 @@ const onUpdateStatus = (handler: (status: AppUpdateStatus) => void) => {
   ipcRenderer.on(IPC_EVENTS.updateStatus, listener);
   return () => {
     ipcRenderer.removeListener(IPC_EVENTS.updateStatus, listener);
+  };
+};
+
+const onOrchestrationSnapshot = (handler: (snapshot: OrchestrationSnapshot) => void) => {
+  const listener = (_: Electron.IpcRendererEvent, snapshot: OrchestrationSnapshot) => {
+    handler(snapshot);
+  };
+  ipcRenderer.on(IPC_EVENTS.orchestrationSnapshot, listener);
+  return () => {
+    ipcRenderer.removeListener(IPC_EVENTS.orchestrationSnapshot, listener);
   };
 };
 
@@ -206,6 +217,48 @@ const exposed: XAgentApi = {
   usage: {
     getSummary: api.getUsageSummary,
     clearSummary: api.clearUsageSummary,
+  },
+  orchestration: {
+    onSnapshot: onOrchestrationSnapshot,
+    getSnapshot: api.orchGetSnapshot,
+    setEnabled: api.orchSetEnabled,
+    setProject: api.orchSetProject,
+    pickProject: api.orchPickProject,
+    probeEnvironment: api.orchProbeEnvironment,
+    applyTeamPreset: api.orchApplyTeamPreset,
+    saveTeamConfig: api.orchSaveTeamConfig,
+    swapRoleAgent: api.orchSwapRoleAgent,
+    updateCircuitBreaker: api.orchUpdateCircuitBreaker,
+    resumeAfterRestart: api.orchResumeAfterRestart,
+    enqueueRequirement: api.orchEnqueueRequirement,
+    shelveForHotfix: api.orchShelveForHotfix,
+    resumeShelved: api.orchResumeShelved,
+    enablePreResearch: api.orchEnablePreResearch,
+    sendLeadDirective: api.orchSendLeadDirective,
+    runLeadTurn: api.orchRunLeadTurn,
+    pauseMember: api.orchPauseMember,
+    resumeMember: api.orchResumeMember,
+    nudgeMember: api.orchNudgeMember,
+    submitDesignOptions: api.orchSubmitDesignOptions,
+    selectDesignOption: api.orchSelectDesignOption,
+    submitPlan: api.orchSubmitPlan,
+    approvePlan: api.orchApprovePlan,
+    requestCoreChange: api.orchRequestCoreChange,
+    dispatchReadyTasks: api.orchDispatchReadyTasks,
+    decideApproval: api.orchDecideApproval,
+    resolveCircuitBreaker: api.orchResolveCircuitBreaker,
+    runVerification: api.orchRunVerification,
+    recordReview: api.orchRecordReview,
+    deliverCandidate: api.orchDeliverCandidate,
+    restoreDelivery: api.orchRestoreDelivery,
+    requestInScopeRework: api.orchRequestInScopeRework,
+    confirmDelivery: api.orchConfirmDelivery,
+    updateMemory: api.orchUpdateMemory,
+    deleteMemory: api.orchDeleteMemory,
+    searchGodotDocs: api.orchSearchGodotDocs,
+    readGodotDoc: api.orchReadGodotDoc,
+    previewHandoff: api.orchPreviewHandoff,
+    exportDiagnostics: api.orchExportDiagnostics,
   },
   onEvent,
   notifyAppReady: () => ipcRenderer.invoke(IPC_CHANNELS.appReady),

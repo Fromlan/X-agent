@@ -40,6 +40,8 @@ import {
   pushStartupIssue,
 } from "./boot/startup-issues";
 import { registerIpcHandlers } from "./ipc/register-ipc-handlers";
+import { OrchestrationRuntime } from "./orchestration/orchestrator-runtime";
+import { resolve } from "node:path";
 
 export type RuntimeHooks = {
   getMainWindow: () => BrowserWindow | null;
@@ -52,6 +54,7 @@ export type RuntimeHooks = {
 let godotRpc: GodotRpcBridge | null = null;
 let godotConnection: GodotConnectionManager | null = null;
 let sessionHost: SessionHost | null = null;
+let orchestrationRuntime: OrchestrationRuntime | null = null;
 let updater: AppAutoUpdater | null = null;
 
 /** Prefs port (issue #62 主题 E-3 显式注入). 单元测试可 mock. */
@@ -77,12 +80,56 @@ export async function bootRuntime(hooks: RuntimeHooks): Promise<void> {
     if (window && !window.isDestroyed()) window.webContents.send(IPC_EVENTS.godotStatus, status);
   });
   sessionHost = new SessionHost(hooks.getMainWindow, godotRpc);
+  orchestrationRuntime = new OrchestrationRuntime({
+    checkFormalEditorUnsaved: async (projectPath) => {
+      const targetNorm = resolve(projectPath).toLowerCase();
+      const formalClient = godotRpc
+        ?.listClients()
+        .find((c) => c.projectPath && resolve(c.projectPath).toLowerCase() === targetNorm);
+      if (!formalClient || !godotRpc) return false;
+      try {
+        const res = await godotRpc.request(
+          { id: `orch-unsaved-${Date.now()}`, method: "get_open_scenes" },
+          5000,
+          { clientId: formalClient.id },
+        );
+        if (!res.ok) return false;
+        const scenes = (res.result as { scenes?: Array<{ unsaved?: boolean; modified?: boolean }> } | undefined)?.scenes;
+        return Boolean(scenes?.some((s) => s.unsaved || s.modified));
+      } catch {
+        return false;
+      }
+    },
+    notifyFormalEditorDelivered: async (projectPath) => {
+      const targetNorm = resolve(projectPath).toLowerCase();
+      const formalClient = godotRpc
+        ?.listClients()
+        .find((c) => c.projectPath && resolve(c.projectPath).toLowerCase() === targetNorm);
+      if (!formalClient || !godotRpc) return;
+      try {
+        await godotRpc.request(
+          { id: `orch-import-${Date.now()}`, method: "import_resources" },
+          15_000,
+          { clientId: formalClient.id },
+        );
+      } catch {
+        // best-effort notify
+      }
+    },
+  });
+  orchestrationRuntime.onSnapshot((snapshot) => {
+    const window = hooks.getMainWindow();
+    if (window && !window.isDestroyed()) {
+      window.webContents.send(IPC_EVENTS.orchestrationSnapshot, snapshot);
+    }
+  });
   updater = new AppAutoUpdater(hooks.getMainWindow);
   registerIpcHandlers({
     ipcMain,
     sessionHost,
     godotRpc,
     godotConnection,
+    orchestration: orchestrationRuntime,
     updater,
     getMainWindow: hooks.getMainWindow,
     revealMainWindow: hooks.revealMainWindow,
@@ -92,6 +139,14 @@ export async function bootRuntime(hooks: RuntimeHooks): Promise<void> {
     consumePrefsRecoveryNotice,
     consumeStartupIssues,
   });
+  void orchestrationRuntime
+    .boot({
+      enable: process.env.X_AGENT_2 === "1",
+    })
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      dbgWarn("boot", "orchestration_boot failed", message);
+    });
   updater.init();
   // 同步预热 builtin design skills (≤50ms 启动开销, design session 启动时
   // ~/.pi/agent/skills/design-*/SKILL.md 已在位, Pi DefaultResourceLoader 立即发现).
@@ -152,6 +207,7 @@ export async function bootRuntime(hooks: RuntimeHooks): Promise<void> {
 
 export async function shutdownRuntime(): Promise<void> {
   godotConnection?.dispose();
+  await orchestrationRuntime?.dispose();
   await godotRpc?.stop();
   await sessionHost?.dispose();
 }

@@ -11,6 +11,7 @@ import type { SessionHost } from "../agent/session-host";
 import type { GodotRpcBridge } from "../agent/godot-rpc-bridge";
 import type { GodotConnectionManager } from "../agent/godot-connection-manager";
 import type { AppAutoUpdater } from "../agent/auto-updater";
+import type { OrchestrationRuntime } from "../orchestration/orchestrator-runtime";
 import type { PrefsRecoveryNotice } from "../agent/prefs";
 import type { StartupIssue } from "../boot/startup-issues";
 import type { ClientPrefs } from "../../shared/ipc";
@@ -33,12 +34,14 @@ import { registerSessionConfigIpc } from "./register-session-config-ipc";
 import { registerProviderIpc } from "./register-provider-ipc";
 import { registerGodotIpc } from "./register-godot-ipc";
 import { registerUpdateIpc } from "./register-update-ipc";
+import { registerOrchestrationIpc } from "./register-orchestration-ipc";
 
 export type RegisterIpcDeps = {
   ipcMain: IpcMain;
   sessionHost: SessionHost;
   godotRpc: GodotRpcBridge;
   godotConnection: GodotConnectionManager;
+  orchestration?: OrchestrationRuntime;
   updater: AppAutoUpdater;
   getMainWindow: () => BrowserWindow | null;
   revealMainWindow: () => void;
@@ -109,4 +112,7 @@ export function registerIpcHandlers(deps: RegisterIpcDeps): void {
   registerPackageIpc(ipcMain, sessionHost);
   registerAssetsIpc(ipcMain);
   registerUpdateIpc(ipcMain, updater);
+  if (deps.orchestration) {
+    registerOrchestrationIpc(ipcMain, deps.orchestration, sessionHost, getMainWindow);
+  }
 }

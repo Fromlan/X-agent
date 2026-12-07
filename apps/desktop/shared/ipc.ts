@@ -72,6 +72,7 @@ export type {
   PluginApi,
   PackageApi,
   UsageApi,
+  OrchestrationApi,
   XAgentApi,
   SenderUntrustedError,
 } from "./ipc/facades";
