@@ -29,6 +29,8 @@ import { AppSettingsPanel } from "./components/AppSettingsPanel";
 import { type SettingsTabTarget } from "./components/ReadyChecklist";
 import { RetractConfirmModal } from "./components/RetractConfirmModal";
 import { TopBar } from "./components/TopBar";
+import { OrchestrationWorkbench } from "./components/orchestration/OrchestrationWorkbench";
+import { useOrchestration } from "./hooks/useOrchestration";
 import { setRightPanelProject } from "./stores/right-panel-store";
 import { openToolInRightPanel } from "./components/RightPanel";
 import type { SettingsTab } from "./components/SettingsPanel";
@@ -106,6 +108,7 @@ export default function App() {
   const sessionIdRef = useRef<string | null>(null);
   const chatStreamRef = useRef<HTMLDivElement | null>(null);
   const windowChrome = useWindowChrome(setError);
+  const orchestration = useOrchestration(cwd);
   useSyncExternalStore(
     subscribeSessionUsageStore,
     getSessionUsageStoreVersion,
@@ -329,6 +332,18 @@ export default function App() {
         maximized={windowChrome.maximized}
         onWindowAction={windowChrome.control}
       />
+      {orchestration.snapshot?.enabled ? (
+        <OrchestrationWorkbench
+          snapshot={orchestration.snapshot}
+          busy={orchestration.busy}
+          notice={orchestration.notice}
+          onClearNotice={orchestration.clearNotice}
+          onReturnToLegacy={() => void orchestration.toggleMode(false)}
+          onOpenSettings={openSettings}
+          runAction={orchestration.runAction}
+        />
+      ) : (
+        <>
       <AppBanners
         error={error}
         setError={setError}
@@ -357,6 +372,7 @@ export default function App() {
           onOpen: openProject,
           onNew: (type) => void newSession(type),
           onSettings: openSettings,
+          onOpenOrchestration: () => void orchestration.toggleMode(true),
           onToggleTheme: actions.toggleTheme,
           onToggleRightPanel: layout.toggleRightPanel,
           onUpdate: onTopBarUpdateClick,
@@ -439,6 +455,8 @@ export default function App() {
         retractBusy={retractBusy}
         prefs={prefs}
       />
+        </>
+      )}
       {confirmState && (
         <RetractConfirmModal
           mode={confirmState.mode}

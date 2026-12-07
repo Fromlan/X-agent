@@ -38,6 +38,7 @@ export type AppMainRowSidebarActions = {
   onOpen: () => void;
   onNew: (type: SessionType) => void;
   onSettings: () => void;
+  onOpenOrchestration?: () => void;
   onToggleTheme: () => void;
   onToggleRightPanel: () => void;
   onUpdate: () => void;
@@ -241,6 +242,7 @@ export function AppMainRow(props: AppMainRowProps) {
         onOpen={() => { layout.closeSidebarDrawer(); sidebarActions.onOpen(); }}
         onNew={(type) => { layout.closeSidebarDrawer(); sidebarActions.onNew(type); }}
         onSettings={() => { layout.closeSidebarDrawer(); sidebarActions.onSettings(); }}
+        onOpenOrchestration={sidebarActions.onOpenOrchestration ? () => { layout.closeSidebarDrawer(); sidebarActions.onOpenOrchestration!(); } : undefined}
         sessions={sessions}
         hiddenProjectKeys={hiddenProjectKeys}
         activeSessionId={activeSessionId}

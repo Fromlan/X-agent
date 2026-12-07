@@ -4,7 +4,7 @@
  */
 import { memo, useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { PanelLeftClose, PanelLeftOpen, RefreshCw, Settings, X } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, RefreshCw, Settings, Users, X } from "lucide-react";
 import type { AgentStatus, SessionInfo, SessionType } from "@shared/ipc";
 import { SidebarWorkspace } from "./SidebarWorkspace";
 import { useSidebarState } from "./useSidebarState";
@@ -25,6 +25,7 @@ interface Props {
   onOpen: () => void;
   onNew: (type: SessionType) => void;
   onSettings: () => void;
+  onOpenOrchestration?: () => void;
   agentStatus: AgentStatus;
   busy: boolean;
   /** True while context compaction is in progress. */
@@ -58,6 +59,7 @@ function SidebarImpl({
   onOpen,
   onNew,
   onSettings,
+  onOpenOrchestration,
   agentStatus,
   busy,
   compacting = false,
@@ -155,7 +157,21 @@ function SidebarImpl({
         selectedType={selectedType}
       />
       <div className="sidebar-footer">
-        <button type="button" className="btn btn-ghost" title="设置（Ctrl+,）" aria-label="设置" onClick={onSettings}><Settings size={20} aria-hidden />{!collapsed && <span>设置</span>}</button>
+        <div className="sidebar-footer-group">
+          <button type="button" className="btn btn-ghost" title="设置（Ctrl+,）" aria-label="设置" onClick={onSettings}><Settings size={20} aria-hidden />{!collapsed && <span>设置</span>}</button>
+          {onOpenOrchestration && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              title="2.0 团队协作工作台"
+              aria-label="2.0 团队"
+              data-testid="open-orch-2-btn"
+              onClick={onOpenOrchestration}
+            >
+              <Users size={18} aria-hidden />{!collapsed && <span>2.0 团队</span>}
+            </button>
+          )}
+        </div>
         {!collapsed && <span className="sidebar-version">{appVersion ? `v${appVersion}` : ""}</span>}
       </div>
       <SidebarItemMenu state={state} busy={busy} locked={locked} renaming={false} />
