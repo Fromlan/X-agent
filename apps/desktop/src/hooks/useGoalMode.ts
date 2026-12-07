@@ -7,10 +7,10 @@
  *
  * 实现拆两层:
  * 1. `createGoalModeDispatcher(deps)` —— 纯工厂, 不依赖 React, 单元测试目标。
- * 2. `useGoalMode(opts)` —— 薄 React hook, useCallback 包裹, 把 setter
+ * 2. `useGoalMode(opts)` —— 薄 React hook, useMemo 包裹, 把 setter
  *    注入到 dispatcher。
  */
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { AgentSessionMode, GoalInfo } from "@shared/ipc";
 import { isRestorableGoalStatus } from "@shared/ipc";
 
@@ -34,27 +34,18 @@ export type ParsedGoalCommand =
   | { kind: "set"; condition: string };
 
 export function parseGoalCommand(text: string): ParsedGoalCommand | null {
-  const trimmed = text.trim();
-  if (!/^\/goal\b/i.test(trimmed)) return null;
-  // /goal 后无内容 → show
-  if (/^\/goal\s*$/i.test(trimmed)) return { kind: "show" };
-  // /goal clear
-  if (/^\/goal\s+clear\b/i.test(trimmed)) return { kind: "clear" };
-  // /goal pause
-  if (/^\/goal\s+pause\b/i.test(trimmed)) return { kind: "pause" };
-  // /goal resume / /goal continue
-  if (
-    /^\/goal\s+resume\b/i.test(trimmed) ||
-    /^\/goal\s+continue\b/i.test(trimmed)
-  ) {
-    return { kind: "resume" };
+  const match = text.trim().match(/^\/goal(?:\s+(.+))?$/is);
+  if (!match) return null;
+  const condition = match[1]?.trim() ?? "";
+  // Only an entire control word is a command. "clear the cache" is a task.
+  switch (condition.toLowerCase()) {
+    case "": return { kind: "show" };
+    case "clear": return { kind: "clear" };
+    case "pause": return { kind: "pause" };
+    case "resume":
+    case "continue": return { kind: "resume" };
+    default: return { kind: "set", condition };
   }
-  // /goal <something> — 排除已经被识别的子命令 (clear/pause/resume/continue)
-  const m = trimmed.match(/^\/goal\s+(.+)$/is);
-  const arg = m?.[1]?.trim() ?? "";
-  if (!arg) return { kind: "show" };
-  if (/^(clear|pause|resume|continue)\b/i.test(arg)) return null;
-  return { kind: "set", condition: arg };
 }
 
 /** sessionMode 循环顺序 —— UI "下一模式" 按钮共享。 */
@@ -70,12 +61,8 @@ export type GoalModeDeps = {
   setPlanPath: (path: string | null) => void;
   setFollowNonce: (n: number | ((prev: number) => number)) => void;
   setError: (error: string | null) => void;
-  /**
-   * 清掉输入框里的 /goal 草稿 (避免下次 send 误触发)。useGoalMode
-   * 不直接拥有 input state, 由 App 注入 (典型实现: 检查当前 input
-   * 开头是否为 /goal, 若是则置空)。
-   */
-  onClearGoalDraft: () => void;
+  /** Ignore late IPC results when the user has moved to another conversation. */
+  isCurrentSession: () => boolean;
   goal: GoalInfo | null;
   sessionMode: AgentSessionMode;
 };
@@ -85,14 +72,13 @@ export type GoalModeApi = {
    * 解析并执行 `/goal ...` slash 命令. 返回 true 表示消费了输入,
    * false 表示不是 goal 命令, 调用方继续走正常 send。
    *
-   * 若当前已是 `sessionMode === "goal"` 且目标未设完成条件
-   * (`!isRestorableGoalStatus(goal?.status)`), 则把整条 `text`
-   * 直接作为完成条件, 跳过 slash 解析 —— 与原 App.tsx `send` 行为一致。
+   * Goal mode also accepts plain text as the first condition. Explicit commands
+   * keep their meaning when the user changes modes with an unsent draft.
    */
   handleGoalCommand: (text: string, hasAttachments?: boolean) => Promise<boolean | "failed">;
-  clearGoal: () => Promise<void>;
-  pauseGoal: () => Promise<void>;
-  resumeGoal: () => Promise<void>;
+  clearGoal: () => Promise<boolean>;
+  pauseGoal: () => Promise<boolean>;
+  resumeGoal: () => Promise<boolean>;
   setGoalCondition: (condition: string) => Promise<boolean>;
   changeSessionMode: (mode: AgentSessionMode) => Promise<void>;
   cycleSessionMode: () => Promise<void>;
@@ -107,46 +93,51 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
     setGoal,
     setSessionMode,
     setPlanPath,
-    onClearGoalDraft,
+    isCurrentSession,
     setFollowNonce,
     setError,
     goal,
     sessionMode,
   } = deps;
 
-  const clearGoalSlashDraft = onClearGoalDraft;
-
   const clearGoal = async () => {
     const result = await window.xAgent.plan.clearGoal();
+    if (!isCurrentSession()) return result.ok;
     if (!result.ok) {
       setError(result.error ?? "清除目标失败");
-      return;
+      return false;
     }
     setGoal(null);
     setSessionMode("agent");
+    return true;
   };
 
   const pauseGoal = async () => {
     const result = await window.xAgent.plan.pauseGoal();
+    if (!isCurrentSession()) return result.ok;
     if (!result.ok) {
       setError(result.error ?? "暂停目标失败");
-      return;
+      return false;
     }
     if (result.goal) setGoal(result.goal);
+    return true;
   };
 
   const resumeGoal = async () => {
     const result = await window.xAgent.plan.resumeGoal();
+    if (!isCurrentSession()) return result.ok;
     if (!result.ok) {
       setError(result.error ?? "继续目标失败");
-      return;
+      return false;
     }
     if (result.goal) setGoal(result.goal);
     setSessionMode("goal");
+    return true;
   };
 
   const setGoalCondition = async (condition: string) => {
     const result = await window.xAgent.plan.setGoal(condition);
+    if (!isCurrentSession()) return result.ok;
     if (!result.ok) {
       setError(result.error ?? "设置目标失败");
       return false;
@@ -158,6 +149,7 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
 
   const changeSessionMode = async (mode: AgentSessionMode) => {
     const result = await window.xAgent.plan.setMode(mode);
+    if (!isCurrentSession()) return;
     if (!result.ok) {
       setError(result.error ?? "切换模式失败");
       return;
@@ -168,18 +160,16 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
     }
     if (mode === "agent" || mode === "ask" || mode === "plan") {
       setGoal(null);
-      clearGoalSlashDraft();
     }
     if (mode === "goal" && result.needGoalCondition) {
-      clearGoalSlashDraft();
       setFollowNonce((n) => n + 1);
     }
   };
 
   const handleGoalCommand: GoalModeApi["handleGoalCommand"] = async (text, hasAttachments) => {
-    const parsed: ParsedGoalCommand | null = sessionMode === "goal" && !isRestorableGoalStatus(goal?.status)
+    const parsed: ParsedGoalCommand | null = parseGoalCommand(text) ?? (sessionMode === "goal" && !isRestorableGoalStatus(goal?.status)
       ? { kind: "set", condition: text }
-      : parseGoalCommand(text);
+      : null);
     if (!parsed) return false;
     if (hasAttachments) {
       setError("目标命令只接收文字。请移除附件后重试。");
@@ -189,6 +179,7 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
     switch (parsed.kind) {
       case "show": {
         const g = await window.xAgent.plan.getGoal();
+        if (!isCurrentSession()) return "failed";
         setGoal(g);
         setError(
           g
@@ -198,14 +189,11 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
         return true;
       }
       case "clear":
-        await clearGoal();
-        return true;
+        return await clearGoal() ? true : "failed";
       case "pause":
-        await pauseGoal();
-        return true;
+        return await pauseGoal() ? true : "failed";
       case "resume":
-        await resumeGoal();
-        return true;
+        return await resumeGoal() ? true : "failed";
       case "set":
         return await setGoalCondition(parsed.condition) ? true : "failed";
     }
@@ -228,37 +216,16 @@ export function createGoalModeDispatcher(deps: GoalModeDeps): GoalModeApi {
   };
 }
 
-/**
- * React hook —— 用 useCallback 包裹 dispatcher 暴露的方法, 让 App
- * composition root 用同一个调用面。
- */
+/** Bind the dispatcher to the current session without owning or clearing its draft. */
 export function useGoalMode(opts: GoalModeDeps): GoalModeApi {
-  const d = useMemo(() => createGoalModeDispatcher(opts), [
+  return useMemo(() => createGoalModeDispatcher(opts), [
     opts.setGoal,
     opts.setSessionMode,
     opts.setPlanPath,
-    opts.onClearGoalDraft,
+    opts.isCurrentSession,
     opts.setFollowNonce,
     opts.setError,
     opts.goal,
     opts.sessionMode,
   ]);
-
-  // 用 useCallback 锁定引用, 避免下游 useEffect 频繁触发
-  return useMemo<GoalModeApi>(
-    () => ({
-      handleGoalCommand: d.handleGoalCommand,
-      clearGoal: d.clearGoal,
-      pauseGoal: d.pauseGoal,
-      resumeGoal: d.resumeGoal,
-      setGoalCondition: d.setGoalCondition,
-      changeSessionMode: d.changeSessionMode,
-      cycleSessionMode: d.cycleSessionMode,
-    }),
-    [d],
-  );
 }
-
-// 避免 useCallback import 留下死代码 (上面 useMemo 实际够了, 留
-// import 给未来扩展)。
-void useCallback;

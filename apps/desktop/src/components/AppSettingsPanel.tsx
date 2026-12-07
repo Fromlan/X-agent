@@ -4,10 +4,7 @@
  * 把 App.tsx 内的 SettingsPanel 包装抽成独立组件, props 收敛到
  * 必要的 state + actions。
  */
-import {
-  SettingsPanel,
-  type SettingsTab,
-} from "./SettingsPanel";
+import type { SettingsTab } from "./SettingsPanel";
 import type {
   AuthStatus,
   BashCheckResult,
@@ -16,8 +13,12 @@ import type {
   PiCliStatus,
 } from "@shared/ipc";
 import type { Dispatch, SetStateAction } from "react";
-import { useCallback } from "react";
+import { lazy, Suspense, useCallback } from "react";
 import { useOverlayPresence } from "../hooks/useOverlayPresence";
+
+// Load the six settings pages only when opening the dialog. Keep the presence
+// hook in the initial bundle to retain the mounted panel during its exit.
+const SettingsPanel = lazy(async () => ({ default: (await import("./SettingsPanel")).SettingsPanel }));
 
 export type AppSettingsPanelProps = {
   open: boolean;
@@ -68,20 +69,22 @@ export function AppSettingsPanel(props: AppSettingsPanelProps) {
   const { present, ref } = useOverlayPresence<HTMLDivElement>(open);
   if (!present) return null;
   return (
-    <SettingsPanel
-      backdropRef={ref}
-      open={open}
-      prefs={prefs}
-      cwd={cwd}
-      initialTab={initialTab}
-      onClose={onClose}
-      onToggleTool={onToggleTool}
-      hasActiveSession={hasActiveSession}
-      onPrefsChanged={handlePrefsChanged}
-      onBashChanged={onBashChanged}
-      onGitChanged={onGitChanged}
-      onPiCliChanged={onPiCliChanged}
-      onProvidersChanged={handleProvidersChanged}
-    />
+    <Suspense fallback={null}>
+      <SettingsPanel
+        backdropRef={ref}
+        open={open}
+        prefs={prefs}
+        cwd={cwd}
+        initialTab={initialTab}
+        onClose={onClose}
+        onToggleTool={onToggleTool}
+        hasActiveSession={hasActiveSession}
+        onPrefsChanged={handlePrefsChanged}
+        onBashChanged={onBashChanged}
+        onGitChanged={onGitChanged}
+        onPiCliChanged={onPiCliChanged}
+        onProvidersChanged={handleProvidersChanged}
+      />
+    </Suspense>
   );
 }

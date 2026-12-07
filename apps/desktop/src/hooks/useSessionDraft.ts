@@ -1,7 +1,7 @@
 /** Keep unsent text and attachments together while the user moves between conversations. */
 import { useCallback, useMemo, useState, useSyncExternalStore, type SetStateAction } from "react";
 import type { ImageContent } from "@shared/ipc";
-import type { FileReference } from "../lib/file-attachment";
+import { MAX_IMAGE_COUNT, type AttachmentSplit, type FileReference } from "../lib/file-attachment";
 
 export interface Draft {
   input: string;
@@ -20,9 +20,8 @@ function hasContent(draft: Draft): boolean {
 }
 
 /** A pending file read or failed send keeps writing to its originating draft after navigation. */
-function createDraft() {
-  let snapshot = { ...emptyDraft(), recoverable: [] as Draft[] };
-  let pendingFiles = 0;
+export function createDraft() {
+  let snapshot = { ...emptyDraft(), recoverable: [] as Draft[], pendingReads: 0 };
   const listeners = new Set<() => void>();
 
   /** Publish a consistent draft snapshot to the active composer. */
@@ -47,24 +46,34 @@ function createDraft() {
     setInput: (value: SetStateAction<string>) => update("input", value),
     setAttachments: (value: SetStateAction<ImageContent[]>) => update("attachments", value),
     setFileRefs: (value: SetStateAction<FileReference[]>) => update("fileRefs", value),
+    /** Commit each batch against the latest draft so overlapping reads share the image limit. */
     beginAttachmentRead() {
-      pendingFiles++;
-      return () => { pendingFiles--; };
+      publish({ ...snapshot, pendingReads: snapshot.pendingReads + 1 });
+      return (batch?: AttachmentSplit) => {
+        const accepted = batch?.images.slice(0, MAX_IMAGE_COUNT - snapshot.attachments.length) ?? [];
+        publish({
+          ...snapshot,
+          pendingReads: snapshot.pendingReads - 1,
+          attachments: [...snapshot.attachments, ...accepted],
+          fileRefs: [...snapshot.fileRefs, ...(batch?.references ?? [])],
+        });
+        return (batch?.images.length ?? 0) - accepted.length;
+      };
     },
     needsSession() {
-      return pendingFiles > 0 || hasContent(snapshot) || snapshot.recoverable.length > 0;
+      return snapshot.pendingReads > 0 || hasContent(snapshot) || snapshot.recoverable.length > 0;
     },
     restoreDraft(saved: Draft) {
       if (!hasContent(saved)) return;
-      if (hasContent(snapshot)) publish({ ...snapshot, recoverable: [...snapshot.recoverable, saved] });
-      else publish({ ...saved, recoverable: snapshot.recoverable });
+      if (snapshot.pendingReads || hasContent(snapshot)) publish({ ...snapshot, recoverable: [...snapshot.recoverable, saved] });
+      else publish({ ...snapshot, ...saved });
     },
     restoreNextDraft() {
       const [next, ...recoverable] = snapshot.recoverable;
-      if (!next) return;
+      if (!next || snapshot.pendingReads) return;
       const { input, attachments, fileRefs } = snapshot;
       if (hasContent(snapshot)) recoverable.push({ input, attachments, fileRefs });
-      publish({ ...next, recoverable });
+      publish({ ...snapshot, ...next, recoverable });
     },
   };
 }
@@ -89,6 +98,8 @@ export function useSessionDraft(sessionId: string | null | undefined) {
     setInput: draft.setInput, setAttachments: draft.setAttachments, setFileRefs: draft.setFileRefs,
     restoreDraft: draft.restoreDraft, restoreNextDraft: draft.restoreNextDraft, forgetDrafts,
     recoverableCount: snapshot.recoverable.length,
+    readingAttachments: snapshot.pendingReads > 0,
+    isDraftReady: () => !snapshot.pendingReads && draft.getSnapshot() === snapshot,
     beginAttachmentRead: draft.beginAttachmentRead, needsSession: draft.needsSession,
   };
 }

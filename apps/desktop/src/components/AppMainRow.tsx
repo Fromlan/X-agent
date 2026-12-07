@@ -67,9 +67,9 @@ export type AppMainRowChatActions = {
   onRegenerate: (id: string) => void;
   onSessionModeChange: (mode: AgentSessionMode) => Promise<void>;
   onBuildPlan: () => Promise<void>;
-  onClearGoal: () => Promise<void>;
-  onPauseGoal: () => Promise<void>;
-  onResumeGoal: () => Promise<void>;
+  onClearGoal: () => Promise<boolean>;
+  onPauseGoal: () => Promise<boolean>;
+  onResumeGoal: () => Promise<boolean>;
   onCycleSessionMode: () => void;
   onClarifySelect: (reply: string) => Promise<void>;
   onModelChange: (value: string) => Promise<void>;
@@ -108,6 +108,7 @@ export type AppMainRowProps = {
   input: string;
   externalStreamRef: RefObject<HTMLDivElement | null>;
   attachments: ImageContent[];
+  readingAttachments: boolean;
   fileRefs: FileReference[];
   skillsRefreshKey: string;
   queuedSteering: string[];
@@ -301,6 +302,7 @@ export function AppMainRow(props: AppMainRowProps) {
         onSend={chatActions.onSend}
         onAbort={chatActions.onAbort}
         attachments={attachments}
+        readingAttachments={props.readingAttachments}
         fileRefs={fileRefs}
         onAddFiles={chatActions.onAddFiles}
         onRemoveImage={chatActions.onRemoveImage}

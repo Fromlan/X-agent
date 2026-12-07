@@ -56,7 +56,7 @@ test("restored workbench keeps content, panel navigation and attachment selectio
     const sessionPath = session.getSessionFile()!;
     const journalKey = createHash("sha256").update(sessionPath).digest("hex").slice(0, 24);
     writeFileSync(join(refsDir, `${journalKey}.json`), JSON.stringify({ version: 1, sessionPath, planPath, updatedAt: timestamp }));
-    writeFileSync(join(home, ".pi", "agent", "x-agent.json"), JSON.stringify({ themeId: "default", colorMode: "dark", rightPanelOpen: true, dismissedReadyChecklistKeys: [] }));
+    writeFileSync(join(home, ".pi", "agent", "x-agent.json"), JSON.stringify({ godotAutoConnect: false, themeId: "default", colorMode: "dark", rightPanelOpen: true, dismissedReadyChecklistKeys: [] }));
   } });
   try {
     await main.emulateMedia({ reducedMotion: "reduce" });

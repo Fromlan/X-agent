@@ -105,6 +105,7 @@ interface Props {
   externalStreamRef?: RefObject<HTMLDivElement | null>;
   /** 已附图片 (粘贴截图 / 拖放图片). 非空时 composer 上方显示缩略图 chip. */
   attachments?: ImageContent[];
+  readingAttachments?: boolean;
   /** 已附文件 (拖入 / 粘贴的非图片). 与图片共享同一片 chip 区域. */
   fileRefs?: FileReference[];
   /** Hard cap on attachment count, displayed in chip counter. */
@@ -147,7 +148,7 @@ function ChatPanelImpl(props: Props) {
   const attachments = props.attachments ?? [];
   const fileRefs = props.fileRefs ?? [];
   const hasContent = Boolean(props.input.trim() || attachments.length || fileRefs.length);
-  const canSend = !composerLocked && hasContent && !props.imageWarning
+  const canSend = !composerLocked && hasContent && !props.imageWarning && !props.readingAttachments
     && !props.items.some((item) => item.kind === "user" && isPendingUserId(item.id) && !item.entryId);
   const maxAttachments = props.maxAttachmentCount ?? MAX_IMAGE_COUNT;
   const onShellDragOver = useCallback(
@@ -447,9 +448,10 @@ function ChatPanelImpl(props: Props) {
             onRemoveFile={(i) => props.onRemoveFile?.(i)}
             maxImageCount={maxAttachments}
           />
+          {props.readingAttachments && <span className="composer-attachments-count" role="status">正在读取附件…</span>}
           {props.restoreNextDraft && (
             <div className="settings-inline-row">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => {
+              <button type="button" className="btn btn-ghost btn-sm" disabled={props.readingAttachments} onClick={() => {
                 props.restoreNextDraft?.();
                 textareaRef.current?.focus();
               }}>切换未发送草稿</button>

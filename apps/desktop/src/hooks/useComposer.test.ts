@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ImageContent, ModelInfo } from "@shared/ipc";
 import type { FileReference } from "../lib/file-attachment";
+import { createDraft } from "./useSessionDraft";
 import {
   buildImageUnsupportedMessage,
   createComposerDispatcher,
@@ -140,7 +141,7 @@ function setupSetters() {
   const setAttachments = vi.fn();
   const setFileRefs = vi.fn();
   const restoreDraft = vi.fn();
-  const beginAttachmentRead = () => () => undefined;
+  const beginAttachmentRead = () => () => 0;
   const setError = vi.fn();
   const setFollowNonce = vi.fn();
   const setItems = vi.fn();
@@ -154,6 +155,7 @@ function setupSetters() {
     setFileRefs,
     restoreDraft,
     beginAttachmentRead,
+    isDraftReady: () => true,
     setError,
     setFollowNonce,
     setItems,
@@ -204,6 +206,47 @@ describe("createComposerDispatcher —— 行为契约 (useComposer 通过它实
     const { d } = makeDispatcher({ cwd: null, input: "hello" });
     const ok = await d.send();
     expect(ok).toBe(false);
+  });
+
+  it("blocks stale submissions during attachment reads without clearing text or calling IPC", async () => {
+    const { turnMock } = installIpcMock();
+    const draft = createDraft();
+    draft.setInput("check this screenshot");
+    const beforeRead = draft.getSnapshot();
+    const { d, setters } = makeDispatcher({
+      input: beforeRead.input,
+      isDraftReady: () => draft.getSnapshot() === beforeRead && !beforeRead.pendingReads,
+    });
+    const finish = draft.beginAttachmentRead();
+    expect(d.canSend()).toBe(false);
+    await expect(d.send()).resolves.toBe(false);
+    finish();
+    await expect(d.send()).resolves.toBe(false);
+    expect(setters.setInput).not.toHaveBeenCalled();
+    expect(turnMock.prompt).not.toHaveBeenCalled();
+  });
+
+  it("keeps overlapping attachment reads with the original draft and caps the combined images", () => {
+    const draft = createDraft();
+    const first = draft.beginAttachmentRead();
+    const second = draft.beginAttachmentRead();
+    const image: ImageContent = { type: "image", data: "a", mimeType: "image/png" };
+    const ref = { absPath: "/a", displayName: "a" };
+    expect(draft.needsSession()).toBe(true);
+    draft.restoreDraft({ input: "earlier failed message", attachments: [], fileRefs: [] });
+    draft.restoreNextDraft();
+    expect(draft.getSnapshot().input).toBe("");
+    expect(second({ images: [image, image, image], references: [], notices: [] })).toBe(0);
+    expect(draft.getSnapshot().pendingReads).toBe(1);
+    expect(first({ images: [image, image], references: [ref], notices: [] })).toBe(1);
+    expect(draft.getSnapshot().pendingReads).toBe(0);
+    expect(draft.getSnapshot().attachments).toHaveLength(4);
+    expect(draft.getSnapshot().fileRefs).toEqual([ref]);
+    draft.restoreNextDraft();
+    expect(draft.getSnapshot().input).toBe("earlier failed message");
+    expect(draft.getSnapshot().attachments).toHaveLength(0);
+    draft.restoreNextDraft();
+    expect(draft.getSnapshot().attachments).toHaveLength(4);
   });
 
   it("send: input 走 setInput(\"\") + setAttachments([]) + setFileRefs([]) + 清错 + bump followNonce", async () => {
@@ -271,6 +314,15 @@ describe("createComposerDispatcher —— 行为契约 (useComposer 通过它实
     await expect(d.send()).resolves.toBe(false);
     expect(setters.setItems).not.toHaveBeenCalled();
     expect(setters.setError).toHaveBeenLastCalledWith("网络异常：与供应商的连接中断");
+  });
+
+  it("restores a rejected control command without treating it as a normal prompt", async () => {
+    const { turnMock } = installIpcMock();
+    const { d, setters } = makeDispatcher({ input: "/goal pause" });
+    setters.goalDispatcher.handleGoalCommand.mockResolvedValue("failed");
+    await expect(d.send()).resolves.toBe(false);
+    expect(setters.restoreDraft).toHaveBeenCalledWith({ input: "/goal pause", attachments: [], fileRefs: [] });
+    expect(turnMock.prompt).not.toHaveBeenCalled();
   });
 
   it("send: file expansion rejection removes the pending bubble without submitting a prompt", async () => {

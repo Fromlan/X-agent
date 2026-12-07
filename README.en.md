@@ -84,6 +84,8 @@ Select the design session type in the sidebar before creating a session. The age
 
 Use `@` to reference project files and `/` to select skills, prompts, or commands. Paste or drag in images and files; image input requires a model that supports it.
 
+Each message accepts up to four images. You can keep typing while attachments load. Press Enter once loading finishes to send. [View the composer](docs/screenshots/attachment-reading.png)
+
 Web search and link reading use DeepSeek's official API and can be called by different chat models. Add and enable an official DeepSeek provider profile, then select it under Settings → Tools → DeepSeek Web and enable Web search or Link reading. Both are off by default. Queries and target URLs are sent to DeepSeek. Requests are billed separately and are not currently included in the app's model token cost totals.
 
 ### DeepSeek application features

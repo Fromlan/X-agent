@@ -40,7 +40,7 @@ import { useAgentEventRouter } from "./hooks/useAgentEventRouter";
 import { useAppActions } from "./hooks/useAppActions";
 import { useAppLayout } from "./hooks/useAppLayout";
 import { useComposer } from "./hooks/useComposer";
-import { useGoalMode, type GoalModeApi } from "./hooks/useGoalMode";
+import { useGoalMode } from "./hooks/useGoalMode";
 import { usePlanSessionAutoOpen } from "./hooks/usePlanSession";
 import { useProjectReadiness } from "./hooks/useProjectReadiness";
 import { useRetractConfirm } from "./hooks/useRetractConfirm";
@@ -141,26 +141,17 @@ export default function App() {
   });
 
   // ─── Goal 状态机 (主题 F C-202) ────────────────────────────────
-  // 通过 ref 解开顺序: useGoalMode 需要 composer 的 input 真值, 但
-  // useComposer 还没创建. 注入一个 placeholder, 创建后回填.
-  const composerRef = useRef<ReturnType<typeof useComposer> | null>(null);
+  const isCurrentSession = useCallback(() => sessionIdRef.current === sessionId, [sessionId]);
   const goalApi = useGoalMode({
     setGoal,
     setSessionMode,
     setPlanPath,
-    onClearGoalDraft: () => {
-      const cur = composerRef.current?.input ?? "";
-      if (cur.trim().startsWith("/goal")) composerRef.current?.setInput("");
-    },
+    isCurrentSession,
     setFollowNonce,
     setError,
     goal,
     sessionMode,
   });
-  const goalDispatcherRef = useRef<Pick<GoalModeApi, "handleGoalCommand">>({
-    handleGoalCommand: async () => false,
-  });
-  goalDispatcherRef.current = goalApi;
 
   // ─── Composer 状态机 (主题 F C-205) ────────────────────────────
   const currentModelKey = useMemo(
@@ -171,10 +162,9 @@ export default function App() {
     cwd, models, currentModelKey, status, sessionMode, goal,
     sessionId,
     setError, setFollowNonce, setItems,
-    goalDispatcher: goalDispatcherRef.current,
+    goalDispatcher: goalApi,
     refreshSessions,
   });
-  composerRef.current = composer;
 
   // Composer owns the real draft; restore/switch hooks must share its setter.
   const { confirmState, retractBusy, beginConfirm, runConfirmedRetract, cancelConfirm, setConfirmState } = useRetractConfirm({
@@ -424,6 +414,7 @@ export default function App() {
         input={composer.input}
         externalStreamRef={chatStreamRef}
         attachments={composer.attachments}
+        readingAttachments={composer.readingAttachments}
         fileRefs={composer.fileRefs}
         skillsRefreshKey={`${cwd ?? ""}:${sessionId ?? ""}`}
         queuedSteering={queuedSteering}

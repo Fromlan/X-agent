@@ -24,7 +24,7 @@ export const SUPPORTED_IMAGE_MIME = new Set<string>([
   "image/webp",
 ]);
 
-/** Single-image size cap (raw bytes). 4 MB ≈ 3 MB base64 with overhead. */
+/** Single-image size cap before base64 encoding. */
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /** Hard cap on the number of images per prompt. */
@@ -178,6 +178,7 @@ function readAsDataUrl(file: File): Promise<string> {
     reader.onload = () => resolve(String(reader.result ?? ""));
     reader.onerror = () =>
       reject(reader.error ?? new Error("FileReader failed"));
+    reader.onabort = () => reject(new Error("FileReader aborted"));
     reader.readAsDataURL(file);
   });
 }

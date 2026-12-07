@@ -61,12 +61,9 @@ describe("parseGoalCommand —— 纯函数解析", () => {
     expect(parseGoalCommand("/goals set xxx")).toBeNull();
   });
 
-  it("/goal 词边界 clear/pause/... 后跟 extra 仍识别为子命令", () => {
-    expect(parseGoalCommand("/goal clear-thing")).toEqual({ kind: "clear" });
-    expect(parseGoalCommand("/goal clearing")).toEqual({
-      kind: "set",
-      condition: "clearing",
-    });
+  it.each(["clear-thing", "clearing", "clear the cache", "pause菜单", "continue writing\nreview tests"])("preserves a full condition starting with %s", (condition) => {
+    expect(parseGoalCommand(`/goal ${condition}`)).toEqual({ kind: "set", condition });
+    expect(parseGoalCommand("/goal-notes")).toBeNull();
   });
 
   it("空 / 纯空白文本 → null", () => {
@@ -124,14 +121,13 @@ function setupSetters() {
   const setGoal = vi.fn();
   const setSessionMode = vi.fn();
   const setPlanPath = vi.fn();
-  const onClearGoalDraft = vi.fn();
   const setFollowNonce = vi.fn();
   const setError = vi.fn();
   return {
     setGoal,
     setSessionMode,
     setPlanPath,
-    onClearGoalDraft,
+    isCurrentSession: () => true,
     setFollowNonce,
     setError,
   };
@@ -289,7 +285,36 @@ describe("createGoalModeDispatcher —— 行为契约 (useGoalMode 通过它实
     expect(setters.setSessionMode).toHaveBeenCalledWith("agent");
   });
 
-  it("changeSessionMode: 切到 agent → 清 goal + 调 onClearGoalDraft", async () => {
+  it.each(["clear", "pause", "resume"] as const)("preserves a failed /goal %s command for retry", async (command) => {
+    const setters = setupSetters();
+    const d = createGoalModeDispatcher({ ...setters, goal: null, sessionMode: "agent" });
+    planMock[`${command}Goal`].mockResolvedValue({ ok: false, error: "busy" });
+    await expect(d.handleGoalCommand(`/goal ${command}`)).resolves.toBe("failed");
+    expect(setters.setError).toHaveBeenCalledWith("busy");
+    expect(setters.setSessionMode).not.toHaveBeenCalled();
+  });
+
+  it("keeps a drafted slash command meaningful after entering goal mode", async () => {
+    const d = createGoalModeDispatcher({ ...setupSetters(), goal: null, sessionMode: "goal" });
+    await d.handleGoalCommand("/goal finish the scene");
+    expect(planMock.setGoal).toHaveBeenCalledWith("finish the scene");
+  });
+
+  it("ignores a previous session's delayed goal and mode updates", async () => {
+    const setters = setupSetters();
+    let active = true;
+    const d = createGoalModeDispatcher({ ...setters, goal: null, sessionMode: "agent", isCurrentSession: () => active });
+    const pending = d.handleGoalCommand("/goal finish the scene");
+    const change = d.changeSessionMode("plan");
+    active = false;
+    await expect(pending).resolves.toBe(true);
+    await change;
+    expect(setters.setSessionMode).not.toHaveBeenCalled();
+    expect(setters.setGoal).not.toHaveBeenCalled();
+    expect(setters.setPlanPath).not.toHaveBeenCalled();
+  });
+
+  it("changeSessionMode: 切到 agent → 清 goal", async () => {
     const setters = setupSetters();
     const d = createGoalModeDispatcher({
       ...setters,
@@ -299,7 +324,6 @@ describe("createGoalModeDispatcher —— 行为契约 (useGoalMode 通过它实
     await d.changeSessionMode("agent");
     expect(planMock.setMode).toHaveBeenCalledWith("agent");
     expect(setters.setGoal).toHaveBeenCalledWith(null);
-    expect(setters.onClearGoalDraft).toHaveBeenCalled();
   });
 
   it("changeSessionMode: 切到 ask → 同上 (agent/ask/plan 都清 goal)", async () => {
@@ -314,7 +338,7 @@ describe("createGoalModeDispatcher —— 行为契约 (useGoalMode 通过它实
     expect(setters.setGoal).toHaveBeenCalledWith(null);
   });
 
-  it("changeSessionMode: 切到 goal + needGoalCondition → 清 /goal 草稿 + bump followNonce", async () => {
+  it("changeSessionMode: 切到 goal + needGoalCondition → bump followNonce", async () => {
     planMock.setMode.mockResolvedValue({
       ok: true,
       info: { mode: "goal", planPath: null, tools: [] },
@@ -327,7 +351,6 @@ describe("createGoalModeDispatcher —— 行为契约 (useGoalMode 通过它实
       sessionMode: "agent",
     });
     await d.changeSessionMode("goal");
-    expect(setters.onClearGoalDraft).toHaveBeenCalled();
     expect(setters.setFollowNonce).toHaveBeenCalled();
   });
 

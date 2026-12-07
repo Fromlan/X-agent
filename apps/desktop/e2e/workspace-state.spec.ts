@@ -79,6 +79,41 @@ async function send(main: Page, text: string) {
   } else await expect.poll(() => main.evaluate(async () => (await window.xAgent.workspace.getStatus()).status)).toBe("streaming");
 }
 
+test("07 waiting for a pasted image blocks Enter and keeps the typed draft editable", async ({}, testInfo) => {
+  const project = makeProject("image");
+  const { app, main } = await fixture(project);
+  try {
+    const input = main.locator(".composer textarea");
+    const sendButton = main.locator(".composer-send");
+    await input.fill("检查截图中的场景布局");
+    await expect(sendButton).toBeEnabled();
+    // Pause one native read until after the keyboard event, independent of disk speed.
+    await main.evaluate(() => {
+      const read = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (blob) {
+        FileReader.prototype.readAsDataURL = read;
+        window.addEventListener("release-image", () => read.call(this, blob), { once: true });
+      };
+      const clipboardData = new DataTransfer();
+      const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), c => c.charCodeAt(0));
+      clipboardData.items.add(new File([bytes], "screen.png", { type: "image/png" }));
+      document.querySelector(".composer textarea")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+    });
+    await expect(main.getByText("正在读取附件…")).toBeVisible();
+    await expect(sendButton).toBeDisabled();
+    await input.press("Enter");
+    await expect(input).toHaveValue("检查截图中的场景布局");
+    await main.locator(".composer").screenshot({ path: testInfo.outputPath("attachment-reading.png") });
+    await input.fill("describe this image");
+    await main.evaluate(() => window.dispatchEvent(new Event("release-image")));
+    await expect(main.getByText("正在读取附件…")).toHaveCount(0);
+    await expect(input).toHaveValue("describe this image");
+    await expect(main.locator(".bubble-user")).toHaveCount(0);
+    await main.getByRole("button", { name: "移除图片附件" }).click();
+    await expect(sendButton).toBeEnabled();
+  } finally { await app.close(); rmSync(project, { recursive: true, force: true }); }
+});
+
 test("07 retract preserves the active draft and makes the withdrawn text recoverable", async () => {
   const project = makeProject("retract");
   const { app, main } = await fixture(project);

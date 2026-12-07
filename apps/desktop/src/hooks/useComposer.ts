@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentSessionMode, AgentStatus, GoalInfo, ImageContent, ModelInfo } from "@shared/ipc";
 import type { FileReference } from "../lib/file-attachment";
-import { splitFilesForAttachment } from "../lib/file-attachment";
+import { MAX_IMAGE_COUNT, splitFilesForAttachment, type AttachmentSplit } from "../lib/file-attachment";
 import { prepareDeepSeekAttachments } from "../lib/deepseek-file-attachments";
 import { findCurrentModel, modelSupportsImage } from "../lib/model-capability";
 import { expandAtPathsInPrompt } from "../lib/expandAtPaths";
@@ -85,7 +85,8 @@ export type ComposerDeps = {
   setAttachments: (a: ImageContent[] | ((prev: ImageContent[]) => ImageContent[])) => void;
   setFileRefs: (f: FileReference[] | ((prev: FileReference[]) => FileReference[])) => void;
   restoreDraft: (draft: Draft) => void;
-  beginAttachmentRead: () => () => void;
+  beginAttachmentRead: () => (batch?: AttachmentSplit) => number;
+  isDraftReady: () => boolean;
   setError: (error: string | null) => void;
   setFollowNonce: (n: number | ((prev: number) => number)) => void;
   /** setItems: pending bubble 增 / 删 */
@@ -140,7 +141,7 @@ export function createComposerDispatcher(deps: ComposerDeps): ComposerApi {
 
   /** 闸门: 无内容 / 无 cwd → 静默 no-op (UI 反馈由 ChatPanel 按钮 disabled 控) */
   const canSend = (): boolean => {
-    if (!cwd) return false;
+    if (!cwd || !deps.isDraftReady()) return false;
     return hasSendableContent(input, attachments, fileRefs);
   };
 
@@ -155,7 +156,7 @@ export function createComposerDispatcher(deps: ComposerDeps): ComposerApi {
   /** Sidebar refresh is ancillary; failure must not undo an accepted prompt. */
   const refreshAfterSend = async (): Promise<void> => {
     try { await refreshSessions(); }
-    catch { setError("会话列表刷新失败，请稍后重试"); }
+    catch { if (isCurrentScope()) setError("会话列表刷新失败，请稍后重试"); }
   };
 
   /**
@@ -221,11 +222,7 @@ export function createComposerDispatcher(deps: ComposerDeps): ComposerApi {
         restoreDraft();
         return false;
       }
-      if (goalResult) {
-        // 注意: 走 /goal 路径不消耗 input(只清 goal / sessionMode), 但
-        // App 原 send 已经在上面 setInput("") 清空, 这里不需再清
-        return true;
-      }
+      if (goalResult) return true;
 
       // Show the bubble immediately — host events only arrive after
       // shadow-git checkpoint + Pi message_start (or history_replace at
@@ -307,15 +304,19 @@ export function createComposerDispatcher(deps: ComposerDeps): ComposerApi {
       return { file, absPath, fallbackName: file.name };
     });
     const endRead = deps.beginAttachmentRead();
+    let batch: AttachmentSplit | undefined;
     try {
-      const { images, references, notices } = await splitFilesForAttachment(items, {
+      batch = await splitFilesForAttachment(items, {
         deepseek: findCurrentModel(models, currentModelKey)?.deepseekChatbot === true,
       });
-      if (images.length > 0) setAttachments((prev) => [...prev, ...images]);
-      if (references.length > 0) setFileRefs((prev) => [...prev, ...references]);
-      if (notices.length > 0 && isCurrentScope()) setError(notices.join("\n"));
+    } catch {
+      if (isCurrentScope()) setError("附件读取失败，请重新添加。");
     } finally {
-      endRead();
+      const skipped = endRead(batch);
+      if (batch && isCurrentScope()) {
+        if (skipped) batch.notices.push(`已达图片上限 ${MAX_IMAGE_COUNT} 张，跳过 ${skipped} 张`);
+        if (batch.notices.length) setError(batch.notices.join("\n"));
+      }
     }
   };
 
@@ -373,7 +374,7 @@ export function createComposerDispatcher(deps: ComposerDeps): ComposerApi {
 }
 
 /** Composer api + view model. App 不传 input/attachments/fileRefs (hook 自有 state). */
-export type UseComposerOpts = Omit<ComposerDeps, "input" | "attachments" | "fileRefs" | "setInput" | "setAttachments" | "setFileRefs" | "restoreDraft" | "beginAttachmentRead">;
+export type UseComposerOpts = Omit<ComposerDeps, keyof ReturnType<typeof useSessionDraft>>;
 
 /**
  * React hook —— 持有 composer state (input / attachments / fileRefs /
@@ -390,7 +391,7 @@ export function useComposer(opts: UseComposerOpts) {
   currentScope.current = scope;
   const {
     input, setInput, attachments, setAttachments, fileRefs, setFileRefs, forgetDrafts,
-    needsSession, beginAttachmentRead, restoreDraft, restoreNextDraft, recoverableCount,
+    needsSession, beginAttachmentRead, isDraftReady, readingAttachments, restoreDraft, restoreNextDraft, recoverableCount,
   } = useSessionDraft(opts.sessionId);
   // apiStatus: 状态在 App, router 端通过 ref-captured callback 推过来
   const apiStatusRef = useRef<(status: ComposerApiStatus) => void>(() => undefined);
@@ -437,6 +438,7 @@ export function useComposer(opts: UseComposerOpts) {
     setFileRefs,
     restoreDraft,
     beginAttachmentRead,
+    isDraftReady,
     setError: opts.setError,
     setFollowNonce: opts.setFollowNonce,
     setItems: opts.setItems,
@@ -474,6 +476,7 @@ export function useComposer(opts: UseComposerOpts) {
     restoreDraft,
     restoreNextDraft,
     recoverableCount,
+    readingAttachments,
     input,
     setInput,
     attachments,
