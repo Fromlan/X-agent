@@ -1,69 +1,17 @@
-/**
- * Headless smoke test for SessionHost / Pi SDK wiring.
- * Usage: npx tsx scripts/smoke-session.ts [cwd]
- */
-import {
-  createAgentSession,
-  DefaultResourceLoader,
-  ModelRuntime,
-  SessionManager,
-  getAgentDir,
-} from "@earendil-works/pi-coding-agent";
-import { join } from "node:path";
-import { homedir } from "node:os";
+/** Prove that a real model can discover a fresh file through the read-only Pi tool. */
+import { verifyModel } from "./smoke-model";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 
-const cwd = process.argv[2] ?? process.cwd();
-const agentDir = getAgentDir();
-const authPath = join(homedir(), ".pi", "agent", "auth.json");
-const modelsPath = join(homedir(), ".pi", "agent", "models.json");
-
-console.log("cwd:", cwd);
-console.log("agentDir:", agentDir);
-
-const modelRuntime = await ModelRuntime.create({ authPath, modelsPath });
-const available = await modelRuntime.getAvailable();
-// 不偏好任何虚构默认模型：直接取第一个可用条目（deepseek-v4-flash 已从默认值移除）。
-const preferred = available[0];
-console.log(
-  "models:",
-  available.slice(0, 5).map((m) => `${m.provider}/${m.id}`),
-);
-
-const loader = new DefaultResourceLoader({ cwd, agentDir });
-await loader.reload();
-
-const { session } = await createAgentSession({
-  cwd,
-  agentDir,
-  resourceLoader: loader,
-  modelRuntime,
-  model: preferred,
-  sessionManager: SessionManager.inMemory(cwd),
-  tools: ["read", "ls"],
-});
-
-console.log("sessionId:", session.sessionId);
-console.log("model:", session.model ? `${session.model.provider}/${session.model.id}` : null);
-
-let text = "";
-const unsub = session.subscribe((event) => {
-  if (event.type === "message_update") {
-    const ame = event.assistantMessageEvent as { type?: string; delta?: string };
-    if (ame?.type === "text_delta" && ame.delta) {
-      text += ame.delta;
-      process.stdout.write(ame.delta);
-    }
-  }
-  if (event.type === "tool_execution_start") {
-    console.log(`\n[tool] ${event.toolName}`);
-  }
-});
-
+// Use an unpredictable filename so a canned answer cannot pass the tool check.
+const fixture = process.argv[2] ? undefined : mkdtempSync(join(tmpdir(), "x-agent-smoke-"));
+const cwd = fixture ?? resolve(process.argv[2]);
+const filename = `scene-${randomUUID()}.tscn`;
 try {
-  await session.prompt("用一句话说明当前目录有哪些顶层文件，不要修改任何文件。");
-  console.log("\n--- done ---");
-  console.log("chars:", text.length);
+  if (fixture) writeFileSync(join(cwd, filename), "[gd_scene format=3]\n");
+  await verifyModel(cwd, "请调用 ls 工具列出当前目录（.）的顶层文件，只回答完整文件名，保留扩展名。", fixture ? filename : undefined);
 } finally {
-  unsub();
-  session.dispose();
+  if (fixture) rmSync(fixture, { recursive: true, force: true });
 }

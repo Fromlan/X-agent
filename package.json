@@ -26,7 +26,7 @@
     "desktop:test": "npm test --prefix apps/desktop",
     "desktop:typecheck": "npm run typecheck --prefix apps/desktop",
     "desktop:dist": "npm run dist --prefix apps/desktop",
-    "desktop:smoke": "npm exec --prefix apps/desktop -- tsx scripts/smoke-session.ts",
+    "desktop:smoke": "npm run smoke --prefix apps/desktop --",
     "desktop:reset-tutorial": "powershell -ExecutionPolicy Bypass -File scripts/reset-tutorial-env.ps1 -Yes",
     "desktop:lint": "npm run lint --prefix apps/desktop",
     "release:prepare": "node scripts/prepare-release.mjs",

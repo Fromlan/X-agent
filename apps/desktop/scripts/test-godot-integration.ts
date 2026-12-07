@@ -1,5 +1,6 @@
 /** Validate the actual editor addon and authenticated RPC against a disposable Godot 4 project. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +27,10 @@ async function waitFor(editor: ChildProcess, condition: () => boolean, timeoutMs
 
 const binary = process.env.GODOT_BIN;
 if (!binary) throw new Error("GODOT_BIN is required; this integration test cannot pass or silently skip without a real Godot editor");
+// Normal CI stays offline. Load the opt-in probe before spawning any editor
+// process so its one-shot credential is removed from the inherited environment.
+const live = process.argv.includes("--live-model") ? await import("./smoke-model") : null;
+const sceneRoot = live ? "Main_" + randomUUID().replaceAll("-", "") : "Main";
 const version = execFileSync(binary, ["--version"], { encoding: "utf8", windowsHide: true }).trim();
 assert.match(version, /^4\./, "Godot 4 is required");
 const root = mkdtempSync(join(tmpdir(), "x-agent-godot-integration-"));
@@ -38,7 +43,7 @@ let connection: GodotConnectionManager | undefined;
 try {
   writeFileSync(join(project, "project.godot"), 'config_version=5\n[application]\nconfig/name="RPC integration fixture"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
   writeFileSync(join(project, "main.gd"), 'extends Node\nfunc verified() -> int:\n\treturn 42\n');
-  writeFileSync(join(project, "main.tscn"), '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n[node name="Main" type="Node"]\nscript = ExtResource("1")\n');
+  writeFileSync(join(project, "main.tscn"), `[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n[node name="${sceneRoot}" type="Node"]\nscript = ExtResource("1")\n`);
   const started = await bridge.start(0);
   assert.equal(started.running, true); assert.ok(started.port > 0, "endpoint must advertise the assigned port");
   const prefs = { ...DEFAULT_PREFS, godotEditorPath: binary };
@@ -105,6 +110,11 @@ try {
   await waitFor(editor, () => log.includes("RPC"), 10_000);
   const scene = await bridge.request({ id: "scene", method: "get_edited_scene" }); assert.equal(scene.ok, true);
   assert.match(JSON.stringify(scene), /main\.tscn|Main/);
+  if (live) {
+    const tree = createGodotTools(bridge).find((tool) => tool.name === "godot_get_scene_tree");
+    assert.ok(tree);
+    await live.verifyModel(project, "请调用 godot_get_scene_tree 读取 res://main.tscn，只回答根节点的完整名称。", sceneRoot, tree);
+  }
   const valid = await bridge.request({ id: "lint-good", method: "lint_scripts", paths: ["res://main.gd"] }, 30_000); assert.equal(valid.ok, true);
   assert.match(JSON.stringify(valid), /"ok":true/);
   writeFileSync(join(project, "broken.gd"), 'extends Node\nfunc bad(:\n');

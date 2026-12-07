@@ -8,7 +8,7 @@
 
 - electron-vite ^6.0.0
 - Vite ^8.3.5
-- @earendil-works/pi-coding-agent ^1.6.0
+- @earendil-works/pi-coding-agent ^1.8.0
 - Electron 43、React 19、TypeScript 7；开发环境 Node.js 24+。
 - 当前开发与发布平台为 Windows；真实编辑器集成检查固定 Godot 4.7.2。
 
@@ -39,7 +39,16 @@
 
 测试文件分两类：`scripts/test-*.ts` 是独立离线断言脚本；`*.test.ts` 属于 Vitest。单独运行 renderer 相关离线脚本时，沿用 `scripts.test` 中的 `--tsconfig=tsconfig.web.json` 参数。
 
-文档修改在仓库根目录执行 `npm run doc:drift` 与 `npm run test:doc-drift`。真实模型冒烟通过根目录 `npm run desktop:smoke` 运行，需要本机 Pi 认证，不属于离线检查。
+文档修改在仓库根目录执行 `npm run doc:drift` 与 `npm run test:doc-drift`。
+
+### 真实模型验证
+
+以下两项会请求实际模型并产生用量，默认使用 Pi 可用列表中的第一个模型。可通过 `X_AGENT_SMOKE_MODEL` 指定 `provider/model`。一次性使用 DeepSeek 时可由凭据管理工具注入进程环境变量 `X_AGENT_SMOKE_DEEPSEEK_KEY`，仅用于官方 API，不读取自定义模型地址，不覆盖本机认证。不要把密钥写进脚本或命令历史。
+
+- 在仓库根目录运行 `npm run desktop:smoke`。默认创建临时目录，要求模型调用 `ls` 并复述随机文件名，完成后清理。显式传入目录会将其中的文件名发往模型服务。
+- 在 `apps/desktop` 设置好 `GODOT_BIN` 后运行 `npm run test:godot -- --live-model`。模型仅使用 `godot_get_scene_tree` 读取临时工程，必须答出随机根节点名。常规 `test:godot` 不请求模型。
+
+未认证、工具未成功调用、回答为空或未命中随机值均视为失败。验证使用内存会话，不加载项目指令和用户扩展。
 
 ## 运行与打包
 

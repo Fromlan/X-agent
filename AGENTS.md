@@ -30,7 +30,7 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 
 根目录等价转发脚本：`npm run desktop:dev|debug|build|typecheck|test|dist|smoke|reset-tutorial|lint`，以及 `release:prepare|notes|test-changelog|dist`。本仓库采用 [GitHub Flow](CLAUDE.md#3-分支策略-github-flow)：改动走 feature 分支 + PR 合并；发版时 maintainer 在 master 上打 tag 触发 `release.yml`。**Agent 不直接 push `master`、不主动打 tag、不提交 `apps/desktop/release/`**（`.gitignore` 已排除；权威发布源是 CI 的 GitHub Release）。
 
-真实模型冒烟：`npm run desktop:smoke`（需本机 Pi 认证，`~/.pi/agent/auth.json`），不是 CI 检查。
+真实模型冒烟：根目录 `npm run desktop:smoke` 验证工具调用与最终回答；`apps/desktop` 内 `npm run test:godot -- --live-model` 联测真实编辑器。两者均需模型认证、产生用量，不属于 CI，详见 `docs/agent.md`。
 
 ## 测试：两种范式，别搞混
 
@@ -65,7 +65,7 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 - prefs / usage / provider / auth / godot-rpc **必须原子写**（`electron/agent/lib/atomic-write.ts` tmp+rename）；prefs / usage 走 `withStoreLock` 串行化。**`settings.json`（与 Pi CLI 共用）走 `pi-settings.ts` 的同步原子写**，bash `shellPath` 与包 sources 两处写入方共用。
 - 撤回走 `retract-orchestrator.ts`：优先 Shadow Git 检查点（`shadow-git.ts` + `shadow-checkpoints.ts`，独立 `GIT_DIR=` 指向 `~/.pi/agent/x-agent/checkpoints/`，**不污染用户 `.git`**）；无 Git 降级 `turn-file-tracker.ts`。
 - **撤回按 diff 路径还原**：只还原 target→HEAD 之间变化过的文件，回合期间用户手动编辑且 Agent 未触碰的路径保留；检查点仓库有 reflog expire + `gc --auto` 防膨胀；persistDirty 为**增量落盘**（dirtyTurns / droppedTurns，`loadFromSession` 先删后合）；`.git.__xagent_shadow__` 崩溃残留由启动扫描（`recoverAllDisabledNestedGit`）恢复。
-- **撤回与发送互斥**：prompt 的「检查点准备 → session.prompt」过渡窗口（`promptPreparing`）内撤回被拒绝；撤回后丢弃未绑定的 pending pre-sha。
+- **撤回与发送互斥**：从准备检查点到 Pi 完成预检期间拒绝重复发送及撤回。流中撤回先中止并等待结算，再与会话切换共用 `runReplaceExclusive` 校验当前分支、导航与还原。不能持锁等待结算。撤回后丢弃未绑定的 pending pre-sha。
 - 关键时序：Pi 在 `message_end` 之后才 `appendMessage`——active user / Shadow pre **必须在该 append 之后绑定**（`tool_execution_start` / `queueMicrotask`），不能在 `message_start` 取 leaf。
 
 ## 技能与插件

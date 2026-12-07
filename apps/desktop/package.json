@@ -1,6 +1,6 @@
 {
   "name": "x-agent-desktop",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Pi Agent desktop client (X-agent)",
   "license": "MIT",
   "author": {
@@ -25,6 +25,7 @@
     "debug": "set X_AGENT_DEBUG=1&& electron-vite dev",
     "prebuild": "tsx scripts/inject-splash-version.ts",
     "build": "electron-vite build",
+    "smoke": "tsx scripts/smoke-session.ts",
     "preview": "electron-vite preview",
     "pretest": "tsx scripts/inject-splash-version.ts",
     "test:unit": "vitest run",
@@ -39,7 +40,7 @@
     "lint": "tsx scripts/lint-project.ts && tsx scripts/check-release-workflow.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "^1.6.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@tanstack/react-virtual": "^3.14.26",
@@ -51,6 +52,10 @@
     "remark-gfm": "^4.0.1",
     "typebox": "^1.4.3"
   },
+  "overrides": {
+    "minimatch@11.0.9": "11.0.10",
+    "tar@^7.5.4": "8.1.4"
+  },
   "devDependencies": {
     "@babel/parser": "^8.1.0",
     "@playwright/test": "^1.64.1",
@@ -59,7 +64,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "@vitest/coverage-v8": "^5.0.5",
     "diff": "^9.0.0",
-    "electron": "^43.8.12",
+    "electron": "^43.9.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "tsx": "^4.23.15",
