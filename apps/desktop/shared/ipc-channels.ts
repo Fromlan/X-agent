@@ -4,128 +4,13 @@
  * Keep this in sync when adding/removing/renaming an IPC channel.
  */
 export const IPC_CHANNELS = {
-  // session / workspace (see electron/ipc/register-workspace-ipc.ts + app-runtime.ts)
-  openProject: "openProject",
-  prompt: "prompt",
-  abort: "abort",
-  deepseekTranscribe: "deepseekTranscribe",
-  deepseekSpeak: "deepseekSpeak",
-  deepseekCancelVoice: "deepseekCancelVoice",
-  previewRetract: "previewRetract",
-  retractToUserMessage: "retractToUserMessage",
-  editAndResend: "editAndResend",
-  regenerateFromUser: "regenerateFromUser",
-  newSession: "newSession",
-  setModel: "setModel",
-  setThinkingLevel: "setThinkingLevel",
-  setSessionMode: "setSessionMode",
-  getSessionMode: "getSessionMode",
-  buildPlan: "buildPlan",
-  getPlanContent: "getPlanContent",
-  savePlanContent: "savePlanContent",
-  savePlanToWorkspace: "savePlanToWorkspace",
-  clearPlan: "clearPlan",
-  setGoal: "setGoal",
-  pauseGoal: "pauseGoal",
-  resumeGoal: "resumeGoal",
-  clearGoal: "clearGoal",
-  getGoal: "getGoal",
-  listModels: "listModels",
-  listSessions: "listSessions",
-  retainDraftSession: "retainDraftSession",
-  resumeSession: "resumeSession",
-  deleteSession: "deleteSession",
-  deleteProjectSessions: "deleteProjectSessions",
-  closeWorkspace: "closeWorkspace",
-  renameSession: "renameSession",
-  getStatus: "getStatus",
   getWindowInfo: "getWindowInfo",
   controlWindow: "controlWindow",
-  getToolDetail: "getToolDetail",
-  getSessionUsage: "getSessionUsage",
-  compactSession: "compactSession",
-  reloadResources: "reloadResources",
-
-  // prefs / environment checks (see electron/app-runtime.ts)
-  getPrefs: "getPrefs",
-  setPrefs: "setPrefs",
-  checkBash: "checkBash",
-  checkBashLiveness: "checkBashLiveness",
-  applyBashShellPath: "applyBashShellPath",
-  pickBashShell: "pickBashShell",
-  checkGit: "checkGit",
-  checkAuth: "checkAuth",
-  checkPiCli: "checkPiCli",
-  installPiCli: "installPiCli",
-
-  // project filesystem sandbox (see electron/app-runtime.ts)
-  listProjectDir: "listProjectDir",
-  readProjectFile: "readProjectFile",
-  deepseekUploadFile: "deepseekUploadFile",
-  revealInFolder: "revealInFolder",
-
-  // Godot RPC bridge + editor launch (see electron/ipc/register-godot-ipc.ts)
-  godotRpcStatus: "godotRpcStatus",
-  godotRpcStart: "godotRpcStart",
-  godotRpcStop: "godotRpcStop",
-  godotRpcPing: "godotRpcPing",
-  godotRpcRequest: "godotRpcRequest",
-  godotRpcSetActiveClient: "godotRpcSetActiveClient",
-  pickGodotEditor: "pickGodotEditor",
-  manageGodotEngine: "manageGodotEngine",
-  launchGodotEditor: "launchGodotEditor",
-  installGodotRpcAddon: "installGodotRpcAddon",
-  pickGodotScene: "pickGodotScene",
-
-  // plugins (prompt / skill / extension / theme) (see electron/app-runtime.ts)
-  listPlugins: "listPlugins",
-  listSessionSlashItems: "listSessionSlashItems",
-  readPlugin: "readPlugin",
-  writePlugin: "writePlugin",
-  createPlugin: "createPlugin",
-  deletePlugin: "deletePlugin",
-  revealPlugin: "revealPlugin",
-
-  // provider profiles / model catalog (see electron/ipc/register-provider-ipc.ts)
-  listProviderProfiles: "listProviderProfiles",
-  getProviderProfile: "getProviderProfile",
-  upsertProviderProfile: "upsertProviderProfile",
-  deleteProviderProfile: "deleteProviderProfile",
-  setProviderProfileEnabled: "setProviderProfileEnabled",
-  listProviderPresets: "listProviderPresets",
-  importExistingProviderProfiles: "importExistingProviderProfiles",
-  fetchProviderModels: "fetchProviderModels",
-
-  // Pi packages (see electron/app-runtime.ts)
-  listInstalledPackages: "listInstalledPackages",
-  installPackage: "installPackage",
-  uninstallPackage: "uninstallPackage",
-  installGodotPiPackage: "installGodotPiPackage",
-
-  // misc / app-level (see electron/app-runtime.ts)
-  openPiLogin: "openPiLogin",
-  openExternalUrl: "openExternalUrl",
   getUpdateStatus: "getUpdateStatus",
   checkForUpdates: "checkForUpdates",
   downloadUpdate: "downloadUpdate",
   installUpdate: "installUpdate",
-  getUsageSummary: "getUsageSummary",
-  clearUsageSummary: "clearUsageSummary",
-  /** One-shot prefs recovery notice after corrupt x-agent.json backup. */
-  getPrefsRecoveryNotice: "getPrefsRecoveryNotice",
-  /** SafeStorage fallback status (keychain unavailable / encrypt failed) for UI banner. */
-  getSecretCodecStatus: "getSecretCodecStatus",
-  /** 启动期失败摘要（recover / bridge / package install），renderer 在 ReadyChecklist 读取。 */
-  getStartupReport: "getStartupReport",
-  getDiagnosticSnapshot: "getDiagnosticSnapshot",
-  exportDiagnosticBundle: "exportDiagnosticBundle",
-  reportRendererFailure: "reportRendererFailure",
-  /** Renderer signals first paint so splash can reveal the main window. */
-  appReady: "appReady",
-
-  // X-agent 2.0 multi-agent orchestration workbench (electron/ipc/register-orchestration-ipc.ts)
   orchGetSnapshot: "orchGetSnapshot",
-  orchSetEnabled: "orchSetEnabled",
   orchSetProject: "orchSetProject",
   orchPickProject: "orchPickProject",
   orchProbeEnvironment: "orchProbeEnvironment",
@@ -163,7 +48,26 @@ export const IPC_CHANNELS = {
   orchReadGodotDoc: "orchReadGodotDoc",
   orchPreviewHandoff: "orchPreviewHandoff",
   orchExportDiagnostics: "orchExportDiagnostics",
-
+  godotRpcStatus: "godotRpcStatus",
+  godotRpcStart: "godotRpcStart",
+  godotRpcStop: "godotRpcStop",
+  godotRpcPing: "godotRpcPing",
+  godotRpcRequest: "godotRpcRequest",
+  godotRpcSetActiveClient: "godotRpcSetActiveClient",
+  pickGodotEditor: "pickGodotEditor",
+  manageGodotEngine: "manageGodotEngine",
+  launchGodotEditor: "launchGodotEditor",
+  installGodotRpcAddon: "installGodotRpcAddon",
+  pickGodotScene: "pickGodotScene",
+  getPrefs: "getPrefs",
+  setPrefs: "setPrefs",
+  reportRendererFailure: "reportRendererFailure",
+  getDiagnosticSnapshot: "getDiagnosticSnapshot",
+  exportDiagnosticBundle: "exportDiagnosticBundle",
+  appReady: "appReady",
+  openExternalUrl: "openExternalUrl",
+  getPrefsRecoveryNotice: "getPrefsRecoveryNotice",
+  getStartupReport: "getStartupReport",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
@@ -173,7 +77,6 @@ export type IpcChannelKey = keyof typeof IPC_CHANNELS;
 
 /** Main → renderer push event channel names (`webContents.send` / `ipcRenderer.on`). */
 export const IPC_EVENTS = {
-  agentEvent: "agent:event",
   updateStatus: "update:status",
   godotStatus: "godot:status",
   orchestrationSnapshot: "orchestration:snapshot",

@@ -1,8 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { AppUpdateStatus, GodotRpcStatusDto, PromptPayload, UiAgentEvent, XAgentApi } from "../shared/ipc";
+import type { AppUpdateStatus, GodotRpcStatusDto, XAgentApi } from "../shared/ipc";
 import type { OrchestrationSnapshot } from "../shared/orchestration";
 import { IPC_CHANNELS, IPC_EVENTS } from "../shared/ipc-channels";
-import { dbgLog, dbgTimer } from "../shared/debug-log";
 import { mountXAgentPath } from "./preload-path-helper";
 
 /**
@@ -36,36 +35,6 @@ function makeInvokeApi(): Record<string, (...args: unknown[]) => Promise<unknown
 
 const api = makeInvokeApi();
 
-// Channel-keyed methods that keep custom logging on the renderer side.
-api.prompt = ((...args: unknown[]) => {
-  const payload = args[0] as PromptPayload;
-  dbgLog("preload", "invoke prompt", {
-    textLen: payload?.text?.length,
-    imageCount: payload?.images?.length ?? 0,
-  });
-  // #42 调试可见性:DevTools Console 立刻看到图片是否进入 IPC,免去翻
-  // dbgLog 的麻烦。生产环境 DevTools 默认关闭,但用户主动打开即可核对。
-  console.info(
-    `[x-agent] prompt: ${payload?.images?.length ?? 0} image(s), ${payload?.text?.length ?? 0} char(s)`,
-  );
-  const done = dbgTimer("preload", "prompt roundtrip");
-  return ipcRenderer.invoke(IPC_CHANNELS.prompt, payload).then((result) => {
-    done();
-    dbgLog("preload", "prompt result", result);
-    return result;
-  });
-});
-
-const onEvent = (handler: (event: UiAgentEvent) => void) => {
-  const listener = (_: Electron.IpcRendererEvent, event: UiAgentEvent) => {
-    handler(event);
-  };
-  ipcRenderer.on(IPC_EVENTS.agentEvent, listener);
-  return () => {
-    ipcRenderer.removeListener(IPC_EVENTS.agentEvent, listener);
-  };
-};
-
 const onUpdateStatus = (handler: (status: AppUpdateStatus) => void) => {
   const listener = (_: Electron.IpcRendererEvent, status: AppUpdateStatus) => {
     handler(status);
@@ -88,67 +57,13 @@ const onOrchestrationSnapshot = (handler: (snapshot: OrchestrationSnapshot) => v
 
 const exposed: XAgentApi = {
   workspace: {
-    open: api.openProject,
-    close: api.closeWorkspace,
-    newSession: api.newSession,
-    resume: api.resumeSession,
-    listSessions: api.listSessions,
-    retainDraftSession: api.retainDraftSession,
-    deleteSession: api.deleteSession,
-    deleteProjectSessions: api.deleteProjectSessions,
-    renameSession: api.renameSession,
-    getStatus: api.getStatus,
     getWindowInfo: api.getWindowInfo,
     controlWindow: api.controlWindow,
-  },
-  turn: {
-    prompt: api.prompt,
-    abort: api.abort,
-    deepseekTranscribe: api.deepseekTranscribe,
-    deepseekSpeak: api.deepseekSpeak,
-    deepseekCancelVoice: api.deepseekCancelVoice,
-    previewRetract: api.previewRetract,
-    retract: api.retractToUserMessage,
-    editAndResend: api.editAndResend,
-    regenerate: api.regenerateFromUser,
-  },
-  plan: {
-    setMode: api.setSessionMode,
-    getMode: api.getSessionMode,
-    build: api.buildPlan,
-    getContent: api.getPlanContent,
-    saveContent: api.savePlanContent,
-    saveToWorkspace: api.savePlanToWorkspace,
-    clear: api.clearPlan,
-    setGoal: api.setGoal,
-    pauseGoal: api.pauseGoal,
-    resumeGoal: api.resumeGoal,
-    clearGoal: api.clearGoal,
-    getGoal: api.getGoal,
-  },
-  session: {
-    setModel: api.setModel,
-    setThinkingLevel: api.setThinkingLevel,
-    listModels: api.listModels,
-    getSessionUsage: api.getSessionUsage,
-    compactSession: api.compactSession,
-    getToolDetail: api.getToolDetail,
-    reloadResources: api.reloadResources,
-    listSessionSlashItems: api.listSessionSlashItems,
   },
   prefs: {
     get: api.getPrefs,
     set: api.setPrefs,
     getRecoveryNotice: api.getPrefsRecoveryNotice,
-    getSecretCodecStatus: api.getSecretCodecStatus,
-    checkBash: api.checkBash,
-    checkBashLiveness: api.checkBashLiveness,
-    applyBashShellPath: api.applyBashShellPath,
-    pickBashShell: api.pickBashShell,
-    checkGit: api.checkGit,
-    checkAuth: api.checkAuth,
-    checkPiCli: api.checkPiCli,
-    installPiCli: api.installPiCli,
   },
   appReport: {
     getStartupReport: api.getStartupReport,
@@ -183,45 +98,11 @@ const exposed: XAgentApi = {
     onStatus: onUpdateStatus,
   },
   files: {
-    deepseekUpload: api.deepseekUploadFile,
-    list: api.listProjectDir,
-    read: api.readProjectFile,
-    reveal: api.revealInFolder,
     openExternal: api.openExternalUrl,
-  },
-  provider: {
-    listProfiles: api.listProviderProfiles,
-    getProfile: api.getProviderProfile,
-    upsertProfile: api.upsertProviderProfile,
-    deleteProfile: api.deleteProviderProfile,
-    setProfileEnabled: api.setProviderProfileEnabled,
-    listPresets: api.listProviderPresets,
-    importExisting: api.importExistingProviderProfiles,
-    fetchModels: api.fetchProviderModels,
-    login: api.openPiLogin,
-  },
-  plugin: {
-    list: api.listPlugins,
-    read: api.readPlugin,
-    write: api.writePlugin,
-    create: api.createPlugin,
-    delete: api.deletePlugin,
-    reveal: api.revealPlugin,
-  },
-  package: {
-    list: api.listInstalledPackages,
-    install: api.installPackage,
-    uninstall: api.uninstallPackage,
-    installGodotPi: api.installGodotPiPackage,
-  },
-  usage: {
-    getSummary: api.getUsageSummary,
-    clearSummary: api.clearUsageSummary,
   },
   orchestration: {
     onSnapshot: onOrchestrationSnapshot,
     getSnapshot: api.orchGetSnapshot,
-    setEnabled: api.orchSetEnabled,
     setProject: api.orchSetProject,
     pickProject: api.orchPickProject,
     probeEnvironment: api.orchProbeEnvironment,
@@ -260,7 +141,6 @@ const exposed: XAgentApi = {
     previewHandoff: api.orchPreviewHandoff,
     exportDiagnostics: api.orchExportDiagnostics,
   },
-  onEvent,
   notifyAppReady: () => ipcRenderer.invoke(IPC_CHANNELS.appReady),
 } as XAgentApi;
 

@@ -3,7 +3,6 @@ import { relative, isAbsolute, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { Value } from "typebox/value";
 import type { GodotRpcBridge } from "../agent/godot-rpc-bridge";
-import type { SessionHost } from "../agent/session-host";
 import { getCachedPrefs, patchPrefs, rememberGodotEditor, registerGodotEngine, updateGodotEngine } from "../agent/prefs";
 import type { GodotConnectionManager } from "../agent/godot-connection-manager";
 import { probeGodotEngine } from "../agent/godot-engine-discovery";
@@ -55,7 +54,6 @@ async function browseGodotEditor() {
 /** Godot RPC bridge + editor launch IPC. */
 export function registerGodotIpc(
   ipcMain: IpcMain,
-  sessionHost: SessionHost,
   godotRpc: GodotRpcBridge,
   connection: GodotConnectionManager,
 ): void {
@@ -129,7 +127,7 @@ export function registerGodotIpc(
 
   handle(ipcMain, IPC_CHANNELS.pickGodotEditor, async (_e, candidatePath?: unknown) => {
     const prefs = getCachedPrefs();
-    const project = sessionHost.getStatus().cwd;
+    const project = godotRpc.getCurrentCwd();
     let path: string;
     if (candidatePath !== undefined) {
       const candidates = [...(connection.getStatus().connection?.candidates ?? []), ...prefs.godotEngines];
@@ -145,11 +143,11 @@ export function registerGodotIpc(
     }
     const engine = await probeGodotEngine(path);
     if (!engine) return { ok: false, error: "所选文件不是可用的 Godot 4 引擎" };
-    if (normalizeProjectKey(project ?? "") !== normalizeProjectKey(sessionHost.getStatus().cwd ?? "")) return { ok: false, error: "项目已切换，请为当前项目重新选择引擎" };
+    if (normalizeProjectKey(project ?? "") !== normalizeProjectKey(godotRpc.getCurrentCwd() ?? "")) return { ok: false, error: "项目已切换，请为当前项目重新选择引擎" };
     await registerGodotEngine({ ...engine, name: godotEngineName(engine.version) });
     if (project) await rememberGodotEditor(project, path);
     else await patchPrefs({ godotEditorPath: path });
-    if (normalizeProjectKey(project ?? "") === normalizeProjectKey(sessionHost.getStatus().cwd ?? "")) connection.engineSelected(path);
+    if (normalizeProjectKey(project ?? "") === normalizeProjectKey(godotRpc.getCurrentCwd() ?? "")) connection.engineSelected(path);
     return { ok: true, path };
   });
 
@@ -165,7 +163,7 @@ export function registerGodotIpc(
         const prefs = await registerGodotEngine({ ...engine, name: godotEngineName(engine.version) });
         return { ok: true, prefs };
       }
-      const project = sessionHost.getStatus().cwd;
+      const project = godotRpc.getCurrentCwd();
       if (input.action === "project" && (!project || normalizeProjectKey(project) !== normalizeProjectKey(input.projectPath))) {
         return { ok: false, error: "项目已切换，请为当前项目重新选择引擎" };
       }
@@ -174,12 +172,12 @@ export function registerGodotIpc(
         if (!engine) return { ok: false, error: "所选引擎不在已保存的配置中" };
         if (!await probeGodotEngine(engine.path)) return { ok: false, error: "所选 Godot 4 引擎不可用，请检查路径或重新添加" };
       }
-      if (input.action === "project" && normalizeProjectKey(project ?? "") !== normalizeProjectKey(sessionHost.getStatus().cwd ?? "")) {
+      if (input.action === "project" && normalizeProjectKey(project ?? "") !== normalizeProjectKey(godotRpc.getCurrentCwd() ?? "")) {
         return { ok: false, error: "项目已切换，请为当前项目重新选择引擎" };
       }
       const previousPrefs = getCachedPrefs();
       const prefs = await updateGodotEngine(input);
-      const currentProject = sessionHost.getStatus().cwd;
+      const currentProject = godotRpc.getCurrentCwd();
       if (currentProject && (input.action === "remove" || input.action === "default")) {
         const projectKey = normalizeProjectKey(currentProject);
         const pinned = prefs.godotProjectEditors[projectKey];
@@ -193,7 +191,7 @@ export function registerGodotIpc(
           : !pinned && (!selected || normalizeProjectKey(selected) === normalizeProjectKey(input.path));
         if (affected) connection.engineSettingsChanged();
       }
-      if (input.action === "project" && normalizeProjectKey(project ?? "") === normalizeProjectKey(sessionHost.getStatus().cwd ?? "")) {
+      if (input.action === "project" && normalizeProjectKey(project ?? "") === normalizeProjectKey(godotRpc.getCurrentCwd() ?? "")) {
         connection.engineSelected(input.path ?? undefined);
       }
       return { ok: true, prefs };
@@ -207,9 +205,7 @@ export function registerGodotIpc(
   handle(ipcMain, IPC_CHANNELS.installGodotRpcAddon, async () => connection.prepareAddon());
 
   handle(ipcMain, IPC_CHANNELS.pickGodotScene, async () => {
-    const prefs = getCachedPrefs();
-    const project =
-      sessionHost.getStatus().cwd || prefs.lastProjectPath || undefined;
+    const project = godotRpc.getCurrentCwd();
     const result = await dialog.showOpenDialog({
       title: "选择场景文件",
       defaultPath: project ?? undefined,

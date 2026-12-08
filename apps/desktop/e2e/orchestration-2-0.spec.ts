@@ -1,16 +1,10 @@
-/**
- * Playwright Electron E2E suite for X-agent 2.0 multi-agent workbench.
- * Exercises full end-to-end GUI flow: switch from 1.x -> 2.0 -> create Full requirement ->
- * Lead design options -> user choice -> Lead plan -> user approve -> dispatch tasks ->
- * E1 verification + review -> delivery -> explicit Confirm Complete -> 3-tier memory ->
- * Godot 4.7 docs search -> light/dark visual snapshots -> seamless switch back to 1.x.
- */
+/** Exercise the sole workbench from cold start to delivery and reload. */
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchApp } from "./helpers";
 
-test("X-agent 2.0 多 Agent 工作台端到端完整生命周期与无缝回退", async ({}, testInfo) => {
+test("X-agent 2.0 多 Agent 工作台端到端完整生命周期与重新加载", async ({}, testInfo) => {
   let fixtureProject = "";
 
   const { app, main } = await launchApp({
@@ -21,7 +15,7 @@ test("X-agent 2.0 多 Agent 工作台端到端完整生命周期与无缝回退"
       writeFileSync(join(fixtureProject, "README.md"), "# Demo Project\n", "utf8");
     },
     env: {
-      X_AGENT_2_HOME: "",
+      X_AGENT_2: "0",
     },
   });
 
@@ -32,9 +26,8 @@ test("X-agent 2.0 多 Agent 工作台端到端完整生命周期与无缝回退"
       w.setContentSize(1440, 900);
     });
 
-    // 1) Legacy 1.x shell stays intact; switch into 2.0 via sidebar footer button
-    await expect(main.getByTestId("open-orch-2-btn")).toBeVisible();
-    await main.getByTestId("open-orch-2-btn").click();
+    await expect(main.getByTestId("open-orch-2-btn")).toHaveCount(0);
+    expect(await main.evaluate(() => ["turn", "session", "plan"].some((key) => key in window.xAgent) || "setEnabled" in window.xAgent.orchestration || "newSession" in window.xAgent.workspace)).toBe(false);
     await expect(main.getByTestId("x-agent-2-workbench")).toBeVisible();
 
     // 2) Bind isolated fixture project & single-tool simulator preset via guarded IPC
@@ -134,9 +127,10 @@ test("X-agent 2.0 多 Agent 工作台端到端完整生命周期与无缝回退"
     await main.getByPlaceholder("检索 Godot 4.7 文档...").press("Enter");
     await expect(main.locator(".orch-right .orch-req-item").first()).toBeVisible();
 
-    // 10) Seamless rollback to legacy 1.x single-session UI
-    await main.getByTestId("return-legacy-btn").click();
-    await expect(main.locator(".chat-header h1")).toHaveText("开始新的创作");
+    await main.reload();
+    await expect(main.getByTestId("x-agent-2-workbench")).toBeVisible();
+    await expect(main.getByTestId("return-legacy-btn")).toHaveCount(0);
+    await expect(main.locator(".chat-header")).toHaveCount(0);
   } finally {
     await app.close();
   }

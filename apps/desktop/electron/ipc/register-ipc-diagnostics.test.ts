@@ -21,7 +21,7 @@ afterEach(() => {
 /** Capture the actual wrapper without involving a running Electron process. */
 function fixture(handler: (...args: unknown[]) => unknown) {
   let invoke: (...args: unknown[]) => Promise<unknown>;
-  handle({ handle: (_channel: string, fn: typeof invoke) => { invoke = fn; } } as never, "prompt", handler as never);
+  handle({ handle: (_channel: string, fn: typeof invoke) => { invoke = fn; } } as never, "orchRunLeadTurn", handler as never);
   return (...args: unknown[]) => invoke({}, ...args);
 }
 

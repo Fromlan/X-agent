@@ -20,13 +20,6 @@ export default defineConfig({
     // shadow-checkpoints 跑真实 git 操作（init/commit/diff），CI 慢时段 + coverage
     // 模式下 5s 不够。15s 是经验值，本地通常 2-3s，CI 给到 3-5x 余量。
     testTimeout: 15000,
-    // 跳过 React 组件渲染测试 —— vitest 跑的是 node 环境, 没有 jsdom.
-    // ComposerAttachments.test.tsx 留在仓库作为手测脚手架; 核心逻辑 (file
-    // → ImageContent, 4 张 / 4MB / mimeType 校验) 由 src/lib/file-attachment.test.ts
-    // 覆盖.
-    exclude: [
-      "src/components/ComposerAttachments.test.tsx",
-    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "json-summary"],
@@ -36,14 +29,9 @@ export default defineConfig({
         "electron/agent/cwd-sandbox.ts",
         "electron/agent/project-fs.ts",
         "electron/agent/usage-store.ts",
-        "electron/agent/shadow-checkpoints.ts",
-        "electron/agent/retract-orchestrator.ts",
         "electron/agent/godot-rpc-bridge.ts",
         "shared/godot-rpc.ts",
-        "shared/mode-tools.ts",
-        "shared/mode-prompt.ts",
         "shared/agent-instructions.ts",
-        "electron/agent/truncation-recovery.ts",
         "electron/agent/lib/path-boundary.ts",
         "electron/agent/lib/atomic-write.ts",
         "electron/agent/lib/store.ts",
@@ -54,10 +42,6 @@ export default defineConfig({
         "electron/agent/provider-pi-sync/pi-models-port.ts",
         "electron/agent/external-url.ts",
         "electron/agent/public-http.ts",
-        "electron/agent/apply-tools.ts",
-        "electron/agent/session-mode/goal-controller.ts",
-        "electron/agent/session-mode/goal-evaluator.ts",
-        "electron/agent/session-mode/goal-journal.ts",
         "electron/boot/diagnostics.ts",
         "electron/boot/diagnostic-operations.ts",
         "shared/diagnostic-feedback.ts",

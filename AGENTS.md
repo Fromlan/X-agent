@@ -19,7 +19,7 @@ cd apps/desktop
 npm install
 npm run typecheck        # tsc 两个 tsconfig，含未使用导入 / 局部变量 / 参数检查
 npm run lint             # Babel AST 静态规则 + 发布工作流门禁检查
-npm test                 # 离线断言链：60 个 test-* + 1 个 measure-context-baseline + 1 个 godot-pi/scripts/check-skills.mjs = 62 步串联（无需认证，见下）
+npm test                 # 离线断言链：25 个 test-* + 0 个 measure-context-baseline + 1 个 godot-pi/scripts/check-skills.mjs = 26 步串联（无需认证，见下）
 npm run test:unit        # vitest（node 环境，含 src/lib 纯逻辑；覆盖率门槛见 vitest.config.ts）
 npm run test:coverage    # vitest --coverage（CI 必跑）
 npm run test:e2e         # playwright E2E（需要先 npm run build）
@@ -36,13 +36,13 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 
 - `apps/desktop/scripts/test-*.ts` = 离线断言脚本，由 `npm test` **串行串联**（`&&`）。命名为 `test-*.ts` 的不属于 vitest。
 - `*.test.ts`（`electron/**`、`shared/**`、`src/**`）= vitest 单测（`npm run test:unit`），CI 有覆盖率门槛。
-- 跑单个离线脚本：`npx tsx scripts/test-xxx.ts`；**renderer 相关脚本需要走 web tsconfig**（`npx tsx --tsconfig=tsconfig.web.json scripts/test-xxx.ts`，如 `test-chat-*` / `test-plan-todos` / `test-skill-slash` / `test-tool-batches` 等；以 `package.json` 的 `test` 脚本串联命令为准）。
-- 改 Godot 相关代码跑 `test-godot-addon-install`（bridge 协议已被 `electron/agent/godot-rpc-bridge.test.ts` 的 vitest 独占覆盖）；改模式/沙箱跑 `test-plan-mode-tools` / `test-plan-mode-guard` / `test-bash-readonly`（沙箱边界由 `cwd-sandbox.test.ts` / `project-fs.test.ts` 覆盖）；`npm test` 结尾还会跑 `packages/godot-pi/scripts/check-skills.mjs` 校验技能目录。
+- 跑单个离线脚本：`npx tsx scripts/test-xxx.ts`；**renderer 相关脚本需要走 web tsconfig**（`npx tsx --tsconfig=tsconfig.web.json scripts/test-xxx.ts`，以 test-select-menu-scroll 为例；以 `package.json` 的 `test` 脚本串联命令为准）。
+- 改 Godot 相关代码跑 `test-godot-addon-install`（bridge 协议已被 `electron/agent/godot-rpc-bridge.test.ts` 的 vitest 独占覆盖）；`npm test` 结尾还会跑 `packages/godot-pi/scripts/check-skills.mjs` 校验技能目录。
 
 ## 架构约束（改代码前必读）
 
 - 三进程边界：Pi SDK / 文件系统 / 会话 / 模型 / 供应商 / 插件 / 用量 / 文档检索**全在主进程**；renderer 只能经 `window.xAgent.*` 调用，**禁止直接访问 Node API**（`contextIsolation` 开、`nodeIntegration` 关、主窗口 **`sandbox: true`**——preload 构建为 CJS 单文件，`electron.vite.config.ts` 中关闭 externalizeDeps，仅依赖 electron 受限 API；改 preload 依赖时不得引入需运行时 require 的包）。
-- **新增/改名 IPC 必须同步四处**：`shared/ipc-channels.ts`（channel 注册表）+ `shared/ipc-invoke-map.ts`（签名与分面，DTO 经 `shared/ipc.ts` 导出）+ `electron/ipc/register-*-ipc.ts`（handler，由 `register-ipc-handlers.ts` 组合）+ `electron/preload.ts`（bridge）。`window.xAgent` 暴露 14 个分面：`workspace` / `turn` / `plan` / `session` / `prefs` / `appReport` / `godot` / `updates` / `files` / `provider` / `plugin` / `package` / `usage` / `orchestration`；扁平 IPC 方法已移除，新增调用必须归入分面。`onEvent` / `notifyAppReady` 与 `orchestration.onSnapshot` 负责事件订阅与启动通知。
+- **新增/改名 IPC 必须同步四处**：`shared/ipc-channels.ts`（channel 注册表）+ `shared/ipc-invoke-map.ts`（签名与分面，DTO 经 `shared/ipc.ts` 导出）+ `electron/ipc/register-*-ipc.ts`（handler，由 `register-ipc-handlers.ts` 组合）+ `electron/preload.ts`（bridge）。`window.xAgent` 暴露 workspace、prefs、appReport、godot、updates、files 和 orchestration。notifyAppReady 通知启动完成，orchestration.onSnapshot 订阅协作状态。
 - **全部 IPC handler 经统一 sender 校验**（`electron/ipc/register-ipc.ts` 的 `handle()` 包装器：主窗口 webContents + frame origin 匹配），新增 handler 无需额外处理；主进程对外发起的网络请求（模型探测等）须过 `external-url.ts` 的 URL 校验（仅公网 http(s)）。
 - 上下文组装由 Pi SDK（`@earendil-works/pi-coding-agent`）完成，**不要手写 system prompt**。
 - 别名：renderer 用 `@/` → `src`、`@shared/` → `shared`；Node 侧仅 `@shared/`。`main.ts` 是薄入口，重逻辑动态 import `app-runtime`。
@@ -59,15 +59,11 @@ npm run dist             # electron-builder --win（仅 NSIS 安装包；不产�
 - **Provider baseUrl DNS 闸**：保存供应商档案时 `upsertProviderProfile` 经 `validateUpsertAsync` 双重校验（静态 host 黑名单 + 异步 DNS rebinding 解析），拒绝私网 / `localtest.me` / `*.nip.io` 等。
 - **shellPath 真 Bash 闸**：`applyBashShellPath` 要求 `--version` 输出包含 GNU bash 特征；非可信目录（Git for Windows / `/bin` / `/usr/bin` 等之外）会同时返回 `warning`，由 renderer 横幅提示。
 
-## 持久化与撤回
+## 持久化
 
-- 数据全在 `~/.pi/agent/`：`x-agent.json`（prefs）、`x-agent-providers.json`（API Key 尽量 `safeStorage` 加密；**解密失败时保留盘上密文 `encryptedKey`，保存不覆写**）、`x-agent-usage.json`、`x-agent-godot-rpc.json`、`x-agent/sessions/`、`x-agent/checkpoints/`、`x-agent/plans/`、`x-agent/goals/`。与 Pi CLI **共用** `auth.json` / `models.json` / `settings.json`，其余隔离。
+- 旧版数据和桌面偏好在 `~/.pi/agent/`：`x-agent.json`（prefs）、`x-agent-providers.json`（API Key 尽量 `safeStorage` 加密；**解密失败时保留盘上密文 `encryptedKey`，保存不覆写**）、`x-agent-usage.json`、`x-agent-godot-rpc.json`、`x-agent/sessions/`、`x-agent/checkpoints/`、`x-agent/plans/`、`x-agent/goals/`。与 Pi CLI **共用** `auth.json` / `models.json` / `settings.json`，其余隔离。
 - prefs / usage / provider / auth / godot-rpc **必须原子写**（`electron/agent/lib/atomic-write.ts` tmp+rename）；prefs / usage 走 `withStoreLock` 串行化。**`settings.json`（与 Pi CLI 共用）走 `pi-settings.ts` 的同步原子写**，bash `shellPath` 与包 sources 两处写入方共用。
-- 撤回走 `retract-orchestrator.ts`：优先 Shadow Git 检查点（`shadow-git.ts` + `shadow-checkpoints.ts`，独立 `GIT_DIR=` 指向 `~/.pi/agent/x-agent/checkpoints/`，**不污染用户 `.git`**）；无 Git 降级 `turn-file-tracker.ts`。
-- **撤回按 diff 路径还原**：只还原 target→HEAD 之间变化过的文件，回合期间用户手动编辑且 Agent 未触碰的路径保留；检查点仓库有 reflog expire + `gc --auto` 防膨胀；persistDirty 为**增量落盘**（dirtyTurns / droppedTurns，`loadFromSession` 先删后合）；`.git.__xagent_shadow__` 崩溃残留由启动扫描（`recoverAllDisabledNestedGit`）恢复。
-- **撤回与发送互斥**：从准备检查点到 Pi 完成预检期间拒绝重复发送及撤回。流中撤回先中止并等待结算，再与会话切换共用 `runReplaceExclusive` 校验当前分支、导航与还原。不能持锁等待结算。撤回后丢弃未绑定的 pending pre-sha。
-- 关键时序：Pi 在 `message_end` 之后才 `appendMessage`——active user / Shadow pre **必须在该 append 之后绑定**（`tool_execution_start` / `queueMicrotask`），不能在 `message_start` 取 leaf。
-- **X-agent 2.0 双轨数据隔离**：2.0 多 Agent 编排数据完全隔离在 `%USERPROFILE%\.x-agent\`（`orchestration.sqlite` WAL + FTS5、个人/角色 Markdown 记忆与脱敏诊断导出；环境变量 `X_AGENT_2_HOME` 可重定向）及项目 `<project>\.x-agent\memory\`，与 `~/.pi/agent/` 零交叉；通过 `X_AGENT_2=1` 或侧栏「2.0 团队」入口切换，关闭即可无损回到 1.x 单会话工作流。
+本分支仅启动协作工作台。编排数据默认位于 `%USERPROFILE%\.x-agent\`，可用 `X_AGENT_2_HOME` 重定向。保留原有偏好、Godot 连接配置和历史文件。详见 [X-agent 2.0 制作方案](docs/x-agent-2-production.md)。
 
 ## 技能与插件
 

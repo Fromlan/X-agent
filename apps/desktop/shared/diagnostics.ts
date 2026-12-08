@@ -3,11 +3,9 @@ import type { IpcChannelKey } from "./ipc-channels";
 
 /** Only user-initiated operations are traced; polling and diagnostic reads never fill the timeline. */
 export const DIAGNOSTIC_OPERATIONS = [
-  "openProject", "closeWorkspace", "newSession", "resumeSession", "prompt", "abort",
-  "retractToUserMessage", "editAndResend", "regenerateFromUser", "setModel", "setSessionMode",
-  "compactSession", "reloadResources", "setGoal", "pauseGoal", "resumeGoal", "setPrefs",
-  "applyBashShellPath", "checkBashLiveness", "fetchProviderModels", "upsertProviderProfile",
-  "setProviderProfileEnabled", "installPackage", "uninstallPackage", "installGodotPiPackage",
+  "orchPickProject", "orchSetProject", "orchEnqueueRequirement", "orchRunLeadTurn",
+  "orchApprovePlan", "orchDispatchReadyTasks", "orchRunVerification", "orchDeliverCandidate",
+  "orchRestoreDelivery", "orchConfirmDelivery", "setPrefs",
   "godotRpcStart", "godotRpcStop", "godotRpcPing", "godotRpcRequest", "launchGodotEditor",
   "installGodotRpcAddon", "checkForUpdates", "downloadUpdate", "installUpdate",
 ] as const satisfies readonly IpcChannelKey[];

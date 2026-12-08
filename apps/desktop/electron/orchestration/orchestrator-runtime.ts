@@ -166,7 +166,6 @@ export class OrchestrationRuntime {
   private readonly checkFormalEditorUnsaved?: (projectPath: string) => Promise<boolean>;
   private readonly notifyFormalEditorDelivered?: (projectPath: string) => Promise<void>;
 
-  private enabled = false;
   private projectPath: string | null = null;
   private awaitingManualResume = false;
   private recoveredOrphans: OrchestrationSnapshot["recoveredOrphans"] = [];
@@ -235,8 +234,7 @@ export class OrchestrationRuntime {
    * persisted in-flight processes after crash/restart, and lock execution until user
    * explicitly clicks "继续执行" if interrupted work exists.
    */
-  async boot(options: { enable?: boolean; projectPath?: string } = {}): Promise<void> {
-    if (options.enable !== undefined) this.enabled = options.enable;
+  async boot(options: { projectPath?: string } = {}): Promise<void> {
     if (options.projectPath) this.projectPath = resolve(options.projectPath);
 
     await this.mcpServer.start();
@@ -298,24 +296,24 @@ export class OrchestrationRuntime {
 
   /** Gracefully shut down MCP server, all managed external subprocesses, and SQLite. */
   async dispose(): Promise<void> {
-    const cancellations = Array.from(this.activeAttempts.values()).map((a) =>
-      a.cancel("host_shutdown").catch(() => {}),
-    );
-    await Promise.all(cancellations);
-    this.activeAttempts.clear();
+    await this.cancelActiveAttempts();
     await terminateAllManagedProcesses();
     await this.mcpServer.stop();
     this.store.close();
   }
 
-  setEnabled(enabled: boolean): OrchestrationSnapshot {
-    this.enabled = enabled;
-    this.emitSnapshot();
-    return this.getSnapshot();
+  /** Stop connector work if the renderer can no longer supervise it. */
+  async cancelActiveAttempts(): Promise<void> {
+    const cancellations = Array.from(this.activeAttempts.values()).map((a) =>
+      a.cancel("host_shutdown").catch(() => {}),
+    );
+    await Promise.all(cancellations);
+    this.activeAttempts.clear();
   }
 
-  isEnabled(): boolean {
-    return this.enabled;
+  /** Expose only activity, without project paths or task details. */
+  get running(): boolean {
+    return this.activeAttempts.size > 0;
   }
 
   /** Bind the active project folder and auto-provision a default preset team if none exists. */
@@ -463,8 +461,9 @@ export class OrchestrationRuntime {
     profile?: ExecutionProfile;
     isHotfix?: boolean;
   }): { ok: boolean; requirement?: RequirementRecord; error?: string } {
-    const targetProject = resolve(input.projectPath ?? this.projectPath ?? "");
-    if (!targetProject) return { ok: false, error: "请先选择项目目录。" };
+    const project = input.projectPath ?? this.projectPath;
+    if (!project?.trim()) return { ok: false, error: "请先选择项目目录。" };
+    const targetProject = resolve(project);
     if (!input.title.trim()) return { ok: false, error: "需求标题不能为空。" };
 
     const existing = this.store.listRequirements(targetProject);
@@ -2072,7 +2071,6 @@ export class OrchestrationRuntime {
     this.syncMemberStatuses();
 
     return {
-      enabled: this.enabled,
       projectPath: this.projectPath,
       awaitingManualResume: this.awaitingManualResume,
       recoveredOrphans: [...this.recoveredOrphans],

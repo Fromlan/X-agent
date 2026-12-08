@@ -117,7 +117,7 @@ Issue 模板位于 `.github/ISSUE_TEMPLATE/`；贡献、安全报告与社区约
 
 ### 多 Agent 编排（X-agent 2.0 双轨并行）
 
-迁移期保留现有 `SessionHost` 作为默认入口，通过 `X_AGENT_2=1` 或侧栏「2.0 团队」按钮无损切换 2.0 工作台，数据完全隔离于 `%USERPROFILE%\.x-agent\`（不改动 `~/.pi/agent/`）。完整契约与验收清单见 [X-agent 2.0 制作方案](docs/x-agent-2-production.md)。
+本分支仅启动协作工作台。编排数据默认位于 `%USERPROFILE%\.x-agent\`，可用 `X_AGENT_2_HOME` 重定向。保留原有偏好、Godot 连接配置和历史文件。详见 [X-agent 2.0 制作方案](docs/x-agent-2-production.md)。
 
 | 位置 | 职责 |
 |---|---|

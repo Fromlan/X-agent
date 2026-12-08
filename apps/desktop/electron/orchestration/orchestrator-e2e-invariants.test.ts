@@ -81,7 +81,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       checkpointRoot: fx.ckptRoot,
     });
     runtimes.push(rt);
-    await rt.boot({ enable: true, projectPath: fx.projectDir });
+    await rt.boot({ projectPath: fx.projectDir });
     const req = rt.enqueueRequirement({ title: "Jump", description: "Add jump" }).requirement!;
 
     const url = rt.mcpServer.getUrl()!;
@@ -146,7 +146,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       checkpointRoot: fx.ckptRoot,
       connectors: createConnectorRegistry({ simulator: sim }),
     });
-    await rt1.boot({ enable: true, projectPath: fx.projectDir });
+    await rt1.boot({ projectPath: fx.projectDir });
 
     const r1 = rt1.enqueueRequirement({ title: "Req 1", description: "First", profile: "full" }).requirement!;
     const r2 = rt1.enqueueRequirement({ title: "Req 2", description: "Second", profile: "standard" }).requirement!;
@@ -204,7 +204,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       connectors: createConnectorRegistry({ simulator: sim2 }),
     });
     runtimes.push(rt2);
-    await rt2.boot({ enable: true, projectPath: fx.projectDir });
+    await rt2.boot({ projectPath: fx.projectDir });
     expect(rt2.getSnapshot().awaitingManualResume).toBe(true);
 
     const blockedDispatch = await rt2.dispatchReadyTasks(hotfix.hotfix!.id);
@@ -425,7 +425,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       connectors: createConnectorRegistry({ simulator: sim }),
     });
     runtimes.push(rt);
-    await rt.boot({ enable: true, projectPath: fx.projectDir });
+    await rt.boot({ projectPath: fx.projectDir });
     rt.applyTeamPreset(fx.projectDir, "godot-gameplay-team", ["simulator"]);
 
     const r = rt.enqueueRequirement({ title: "Parallel combat", description: "Player & enemy", profile: "full" }).requirement!;
@@ -491,7 +491,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       checkFormalEditorUnsaved: async () => formalUnsaved,
     });
     runtimes.push(rt);
-    await rt.boot({ enable: true, projectPath: fx.projectDir });
+    await rt.boot({ projectPath: fx.projectDir });
 
     const r1 = rt.enqueueRequirement({ title: "Player speed", description: "Tune speed", profile: "standard" }).requirement!;
     const r2 = rt.enqueueRequirement({ title: "Next feature", description: "Audio", profile: "quick" }).requirement!;

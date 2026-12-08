@@ -12,7 +12,6 @@ interface Props {
   busy: boolean;
   notice: { kind: "info" | "error"; text: string } | null;
   onClearNotice: () => void;
-  onReturnToLegacy?: () => void;
   onOpenSettings?: () => void;
   runAction: <T>(fn: () => Promise<T>, successNotice?: string) => Promise<T | undefined>;
 }
@@ -22,7 +21,6 @@ export function OrchestrationWorkbench({
   busy,
   notice,
   onClearNotice,
-  onReturnToLegacy,
   onOpenSettings,
   runAction,
 }: Props) {
@@ -76,7 +74,6 @@ export function OrchestrationWorkbench({
             "已开启只读预调研",
           );
         }}
-        onReturnToLegacy={onReturnToLegacy}
         onOpenSettings={onOpenSettings}
       />
 

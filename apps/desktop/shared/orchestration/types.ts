@@ -656,7 +656,6 @@ export type MemberRuntimeStatus = {
 };
 
 export type OrchestrationSnapshot = {
-  enabled: boolean;
   projectPath: string | null;
   awaitingManualResume: boolean;
   recoveredOrphans: Array<{

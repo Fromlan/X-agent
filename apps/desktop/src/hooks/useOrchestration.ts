@@ -2,19 +2,23 @@
  * Renderer state hook for the X-agent 2.0 multi-agent orchestration workbench.
  * Subscribes to main-process snapshot pushes via the guarded preload facade.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { OrchestrationSnapshot } from "@shared/orchestration";
 
-export function useOrchestration(activeLegacyCwd: string | null) {
+/** Subscribe to the sole workspace and surface failed initial reads for retry. */
+export function useOrchestration() {
   const [snapshot, setSnapshot] = useState<OrchestrationSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
+  const revision = useRef(0);
   const refresh = useCallback(async () => {
+    const request = ++revision.current;
     try {
       const snap = await window.xAgent.orchestration.getSnapshot();
-      setSnapshot(snap);
+      if (request === revision.current) setSnapshot(snap);
     } catch (err) {
+      if (request !== revision.current) return;
       setNotice({
         kind: "error",
         text: err instanceof Error ? err.message : "加载 2.0 工作台状态失败",
@@ -25,17 +29,11 @@ export function useOrchestration(activeLegacyCwd: string | null) {
   useEffect(() => {
     void refresh();
     const unsub = window.xAgent.orchestration.onSnapshot((next) => {
+      revision.current++;
       setSnapshot(next);
     });
-    return () => unsub();
+    return () => { revision.current++; unsub(); };
   }, [refresh]);
-
-  // Keep project path synced when user switches to 2.0 without picking a separate folder yet
-  useEffect(() => {
-    if (snapshot?.enabled && !snapshot.projectPath && activeLegacyCwd) {
-      void window.xAgent.orchestration.setProject(activeLegacyCwd).then(setSnapshot);
-    }
-  }, [snapshot?.enabled, snapshot?.projectPath, activeLegacyCwd]);
 
   const runAction = useCallback(
     async <T,>(
@@ -84,22 +82,6 @@ export function useOrchestration(activeLegacyCwd: string | null) {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const toggleMode = useCallback(
-    async (enabled: boolean) => {
-      setBusy(true);
-      try {
-        const next = await window.xAgent.orchestration.setEnabled(enabled);
-        setSnapshot(next);
-        if (enabled && !next.environment) {
-          void window.xAgent.orchestration.probeEnvironment(true).then(() => refresh());
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [refresh],
-  );
-
   return {
     snapshot,
     busy,
@@ -107,6 +89,5 @@ export function useOrchestration(activeLegacyCwd: string | null) {
     clearNotice: () => setNotice(null),
     refresh,
     runAction,
-    toggleMode,
   };
 }

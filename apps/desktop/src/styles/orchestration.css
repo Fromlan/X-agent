@@ -10,33 +10,6 @@
  *    running indicator stops immediately when idle; full contrast & reduced-motion support.
  */
 
-/* ── 1.x Sidebar footer collapsed-rail polish for the 2.0 entry button ─── */
-.sidebar.is-collapsed .sidebar-footer {
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 8px;
-}
-
-.sidebar-footer-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.sidebar.is-collapsed .sidebar-footer-group {
-  flex-direction: column;
-  gap: 10px;
-}
-
-.sidebar-footer button {
-  transition: color var(--motion-control), transform var(--motion-press);
-}
-
-.sidebar-footer button:hover {
-  color: var(--text-primary);
-}
-
 /* ── 3-Pane Shell ──────────────────────────────────────────────────────── */
 .orch-shell {
   --orch-hairline: color-mix(in srgb, var(--border-primary) 58%, transparent);

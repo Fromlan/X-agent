@@ -2,7 +2,7 @@
  * App 启动初始化 (主题 E #62 拆分, 2026-09-08).
  *
  * 从 main.ts 抽离 `bootApp()`: 启动期 splash 显示后,
- * - 第一次跑 `app-runtime.bootRuntime()` (ipc 注册 + SessionHost / GodotRpcBridge
+ * - 第一次跑 `app-runtime.bootRuntime()` (ipc 注册 + OrchestrationRuntime / GodotRpcBridge
  *   构造), 幂等保护避免 second-instance 重复触发
  *
  * 与 main.ts 的"single-instance / second-instance / activate"事件解耦:

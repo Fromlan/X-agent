@@ -9,14 +9,13 @@ test("theme cards apply readable dark and light palettes and survive reload", as
   const { app, main, home } = await launchApp();
   try {
     await main.emulateMedia({ reducedMotion: "reduce" });
-    await main.locator(".sidebar-footer").getByRole("button", { name: "设置", exact: true }).click();
+    await main.locator(".orch-pane-footer").getByRole("button", { name: "设置", exact: true }).click();
     await main.locator(".settings-nav").getByRole("button", { name: "通用", exact: true }).click();
     const cards = main.getByRole("group", { name: "主题", exact: true });
     await expect(cards.getByRole("button")).toHaveCount(THEME_IDS.length);
     for (const mode of ["dark", "light"] as const) {
       if (mode === "light") {
-        await main.getByRole("button", { name: "外观模式", exact: true }).click();
-        await main.getByRole("option", { name: "浅色", exact: true }).click();
+        await main.getByRole("button", { name: "切换到浅色" }).click();
       }
       for (const id of THEME_IDS) {
         const card = cards.getByRole("button", { name: THEME_LABELS[id], exact: true });
@@ -56,7 +55,7 @@ test("theme cards apply readable dark and light palettes and survive reload", as
         // Preview aliases must resolve locally, even when their mode differs from the active family.
         const preview = card.locator(".theme-preview");
         const previewColor = await preview.evaluate((node) => getComputedStyle(node).backgroundColor);
-        const canvasColor = await main.locator(".chat-panel").evaluate((node) => getComputedStyle(node).backgroundColor);
+        const canvasColor = await main.locator(".orch-center").evaluate((node) => getComputedStyle(node).backgroundColor);
         expect(previewColor).toBe(canvasColor);
       }
     }
@@ -72,14 +71,14 @@ test("theme cards apply readable dark and light palettes and survive reload", as
     await expect(main.locator("body")).toHaveAttribute("data-theme", "sage-light");
     const nativeWindow = await app.browserWindow(main);
     await nativeWindow.evaluate((window) => window.setContentSize(900, 600));
-    await main.locator(".sidebar-footer").getByRole("button", { name: "设置", exact: true }).click();
+    await main.locator(".orch-pane-footer").getByRole("button", { name: "设置", exact: true }).click();
     await main.locator(".settings-nav").getByRole("button", { name: "通用", exact: true }).click();
     await expect(main.getByRole("button", { name: "关闭设置", exact: true })).toBeInViewport();
     await main.getByRole("group", { name: "主题", exact: true }).getByRole("button", { name: "暖砂", exact: true }).click();
     await expect(main.locator("body")).toHaveAttribute("data-theme", "paper-light");
     await main.getByRole("button", { name: "关闭设置", exact: true }).click();
-    await expect(main.locator(".composer-send")).toBeInViewport();
-    await main.locator(".sidebar-footer").getByRole("button", { name: "设置", exact: true }).click();
+    await expect(main.locator(".orch-pane-footer")).toBeInViewport();
+    await main.locator(".orch-pane-footer").getByRole("button", { name: "设置", exact: true }).click();
     await main.locator(".settings-nav").getByRole("button", { name: "通用", exact: true }).click();
     const preferences = join(home, ".pi", "agent", "x-agent.json");
     writeFileSync(preferences, "{corrupt");

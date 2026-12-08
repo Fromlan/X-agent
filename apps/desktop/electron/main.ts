@@ -29,7 +29,7 @@ installProcessDiagnostics(process, () => {
     new Promise<void>((resolve) => setTimeout(resolve, 1000)),
   ]).then(() => {
     try {
-      if (app.isReady()) dialog.showErrorBox("X-agent 发生异常", "程序已停止以保护会话。请重新启动；可在设置中导出本地诊断包。诊断只保存错误类型，不保存对话或密钥。");
+      if (app.isReady()) dialog.showErrorBox("X-agent 发生异常", "程序已停止。请重新启动，可在设置中导出本地诊断包。诊断只保存错误类型，不保存对话或密钥。");
     } finally { app.exit(1); }
   });
 });

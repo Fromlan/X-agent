@@ -1,49 +1,19 @@
 /**
  * Typed IPC handler registration for X-agent 2.0 multi-agent orchestration workbench.
  * Every channel goes through `handle()` (sender trust validation + i18n error translation)
- * and enforces dual-runtime mutual exclusion with the legacy SessionHost on the same project.
  */
 import { dialog, type BrowserWindow, type IpcMain } from "electron";
-import { resolve } from "node:path";
 import { IPC_CHANNELS } from "../../shared/ipc-channels";
 import type { OrchestrationRuntime } from "../orchestration/orchestrator-runtime";
-import type { SessionHost } from "../agent/session-host";
 import { handle } from "./register-ipc";
-
-function sameProjectPath(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b) return false;
-  return resolve(a).toLowerCase() === resolve(b).toLowerCase();
-}
 
 /** Register all X-agent 2.0 orchestration IPC handlers on `ipcMain`. */
 export function registerOrchestrationIpc(
   ipcMain: IpcMain,
   orchestration: OrchestrationRuntime,
-  sessionHost: SessionHost,
   getMainWindow: () => BrowserWindow | null,
 ): void {
-  const ensureNoSessionHostWriteConflict = (targetProject?: string | null): string | null => {
-    const status = sessionHost.getStatus();
-    if (
-      (status.status === "streaming" || status.status === "retrying") &&
-      sameProjectPath(status.cwd, targetProject ?? orchestration.getSnapshot().projectPath)
-    ) {
-      return "旧版单会话运行时正在同一项目执行中，请先停止旧会话后再启动 2.0 写入操作（双运行时互斥保护）。";
-    }
-    return null;
-  };
-
   handle(ipcMain, IPC_CHANNELS.orchGetSnapshot, async () => orchestration.getSnapshot());
-
-  handle(ipcMain, IPC_CHANNELS.orchSetEnabled, async (_ev, enabled) => {
-    if (enabled) {
-      const st = sessionHost.getStatus();
-      if (st.cwd && !orchestration.getSnapshot().projectPath) {
-        orchestration.setProjectPath(st.cwd);
-      }
-    }
-    return orchestration.setEnabled(Boolean(enabled));
-  });
 
   handle(ipcMain, IPC_CHANNELS.orchSetProject, async (_ev, projectPath) =>
     orchestration.setProjectPath(projectPath),
@@ -141,8 +111,6 @@ export function registerOrchestrationIpc(
   );
 
   handle(ipcMain, IPC_CHANNELS.orchApprovePlan, async (_ev, input) => {
-    const conflict = ensureNoSessionHostWriteConflict();
-    if (conflict) return { ok: false, error: conflict };
     return orchestration.approvePlan(input.requirementId, input.planVersion);
   });
 
@@ -151,8 +119,6 @@ export function registerOrchestrationIpc(
   );
 
   handle(ipcMain, IPC_CHANNELS.orchDispatchReadyTasks, async (_ev, requirementId) => {
-    const conflict = ensureNoSessionHostWriteConflict();
-    if (conflict) return { ok: false, dispatchedAttemptIds: [], error: conflict };
     return orchestration.dispatchReadyTasks(requirementId);
   });
 
@@ -195,14 +161,10 @@ export function registerOrchestrationIpc(
   );
 
   handle(ipcMain, IPC_CHANNELS.orchDeliverCandidate, async (_ev, input) => {
-    const conflict = ensureNoSessionHostWriteConflict();
-    if (conflict) return { ok: false, error: conflict };
     return orchestration.deliverCandidate(input);
   });
 
   handle(ipcMain, IPC_CHANNELS.orchRestoreDelivery, async (_ev, input) => {
-    const conflict = ensureNoSessionHostWriteConflict();
-    if (conflict) return { ok: false, error: conflict };
     return orchestration.restoreDelivery(input.requirementId, input.deliveryVersion);
   });
 

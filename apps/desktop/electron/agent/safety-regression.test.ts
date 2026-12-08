@@ -6,10 +6,7 @@ import { tmpdir } from "node:os";
 import { resolveInsideCwd } from "./cwd-sandbox";
 import { isLexicallyInside } from "./lib/path-boundary";
 import { readProjectFile } from "./project-fs";
-import { shouldBlockReadonlyModeToolCall } from "./session-mode/plan-mode-guard";
-import { shouldBlockDesignSessionWrite } from "./session-mode/design-write-guard";
 import { isAllowedPluginPath } from "./plugin-host";
-import { bashCommandEscapesCwd } from "./session-mode/bash-readonly";
 import { withAuthLock, writeAuthFile } from "./provider-pi-sync/pi-auth-port";
 import { withModelsLock, writeModelsFile } from "./provider-pi-sync/pi-models-port";
 import { mutatePiSettingsSync } from "./pi-settings";
@@ -32,24 +29,19 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-it("rejects junction reads and writes across project, Ask and design guards", () => {
+it("rejects junction reads and writes across project boundaries", () => {
   const { project, outside } = fixture();
   symlinkSync(outside, join(project, "linked"), "junction");
   mkdirSync(join(project, "game-design"));
   symlinkSync(outside, join(project, "game-design", "linked"), "junction");
   expect(resolveInsideCwd(project, "linked/proof.txt").ok).toBe(false);
   expect(readProjectFile(project, "linked/proof.txt").ok).toBe(false);
-  expect(shouldBlockReadonlyModeToolCall("ask", "read", ["read"], { path: "linked/proof.txt" }, project).block).toBe(true);
-  expect(bashCommandEscapesCwd("ls linked", project)).toBe(true);
-  expect(bashCommandEscapesCwd("cat linked*/proof.txt", project)).toBe(true);
-  expect(shouldBlockDesignSessionWrite("design", "write", { path: "game-design/linked/new/deep.md", content: "x" }, project).block).toBe(true);
 });
 
-it("rejects design links to code inside cwd, accepts a junction project root and safe new paths", () => {
+it("accepts a junction project root and safe new paths", () => {
   const { root, project } = fixture();
   mkdirSync(join(project, "code")); mkdirSync(join(project, "game-design"));
   symlinkSync(join(project, "code"), join(project, "game-design", "linked"), "junction");
-  expect(shouldBlockDesignSessionWrite("design", "write", { path: "game-design/linked/new.md" }, project).block).toBe(true);
   const alias = join(root, "alias"); symlinkSync(project, alias, "junction");
   expect(resolveInsideCwd(alias, "game-design/new/deep.md").ok).toBe(true);
   expect(resolveInsideCwd(project, project + "-other/file.md").ok).toBe(false);

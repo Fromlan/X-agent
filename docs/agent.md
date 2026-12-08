@@ -28,14 +28,14 @@
 | `npm install` | 安装应用依赖 | 锁文件位于当前目录；CI 使用 `npm ci` |
 | `npm run typecheck` | 主进程与 renderer 两套 TypeScript 检查，含未使用声明检查 | 无需模型认证 |
 | `npm run lint` | Babel AST 规则与发布工作流门禁 | 无需模型认证 |
-| `npm test` | 离线断言、上下文基线与技能目录校验 | 无需模型认证 |
+| `npm test` | 离线断言与技能目录校验 | 无需模型认证 |
 | `npm run test:unit` | Vitest 单元测试 | 与离线断言脚本分开执行 |
 | `npm run test:coverage` | Vitest 与覆盖率门槛 | CI 必跑 |
 | `npm run build` | 构建 Electron 应用 | E2E 的前置步骤 |
 | `npm run test:e2e` | Playwright Electron 业务与界面回归 | 先构建 |
 | `npm run test:godot` | 真实 Godot 插件、RPC、场景和脚本检查 | PowerShell 的 `$env:GODOT_BIN` 指向 Godot 4.7.2 console 可执行文件；缺少环境明确失败 |
 
-`npm test` 当前为 60 个 test-* + 1 个 measure-context-baseline + 1 个 godot-pi/scripts/check-skills.mjs = 62 步串联。完整顺序只维护在 `package.json:scripts.test`。
+`npm test` 当前为 25 个 test-* + 0 个 measure-context-baseline + 1 个 godot-pi/scripts/check-skills.mjs = 26 步串联。完整顺序只维护在 `package.json:scripts.test`。
 
 测试文件分两类：`scripts/test-*.ts` 是独立离线断言脚本；`*.test.ts` 属于 Vitest。单独运行 renderer 相关离线脚本时，沿用 `scripts.test` 中的 `--tsconfig=tsconfig.web.json` 参数。
 

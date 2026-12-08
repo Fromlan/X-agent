@@ -4,7 +4,6 @@
  */
 import { useState } from "react";
 import {
-  ArrowLeft,
   ChevronDown,
   Flame,
   FolderOpen,
@@ -56,7 +55,6 @@ interface Props {
   onHotfix: (title: string, description: string) => Promise<void>;
   onResumeShelved: (id: string) => Promise<void>;
   onEnablePreResearch: (id: string) => Promise<void>;
-  onReturnToLegacy?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -84,7 +82,6 @@ export function OrchSidebar({
   onHotfix,
   onResumeShelved,
   onEnablePreResearch,
-  onReturnToLegacy,
   onOpenSettings,
 }: Props) {
   const [showNew, setShowNew] = useState(false);
@@ -310,20 +307,11 @@ export function OrchSidebar({
       </div>
 
       <div className="orch-pane-footer">
-        {onReturnToLegacy && (
-          <button
-            type="button"
-            className="orch-btn orch-btn-ghost orch-btn-sm"
-            data-testid="return-legacy-btn"
-            onClick={onReturnToLegacy}
-          >
-            <ArrowLeft size={13} /> 返回单会话
-          </button>
-        )}
         {onOpenSettings && (
           <button
             type="button"
             className="orch-btn orch-btn-ghost orch-btn-sm"
+            title="设置（Ctrl+,）"
             onClick={onOpenSettings}
           >
             <Settings size={13} /> 设置
