@@ -66,6 +66,14 @@ const exposed = getExposedXAgent() as unknown as XAgentApi;
 const invoke = getInvokeMock();
 beforeEach(() => { invoke.mockReset(); });
 
+it("routes every registered channel through exactly one public forwarder", async () => {
+  for (const group of Object.values(exposed)) {
+    const methods = typeof group === "function" ? [group] : Object.values(group);
+    for (const method of methods) await method(vi.fn());
+  }
+  expect(invoke.mock.calls.map(([channel]) => channel).sort()).toEqual(Object.keys(IPC_CHANNELS).sort());
+});
+
 it("exposes only the collaboration and desktop facades", () => {
   expect(Object.keys(exposed).sort()).toEqual([
     "appReport", "files", "godot", "notifyAppReady", "orchestration", "prefs", "updates", "workspace",

@@ -353,6 +353,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
         projectPath: "D:\\G",
         title: "Dash",
         description: "Add dash",
+        preResearchBaseRef: "private-branch-canary",
         profile: "standard",
         state: "VERIFYING",
         queueOrder: 1,
@@ -370,7 +371,7 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
         version: 1,
         requirementId: "r",
         profile: "standard",
-        summary: "Plan",
+        summary: "implementer-argument-canary",
         tasks: [],
         acceptanceCriteria: [{ id: "AC-1", description: "Dash cooldown", level: "E2", required: true, verificationMethod: "test" }],
         verificationPlan: "E1+E2",
@@ -381,8 +382,10 @@ describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
       diffSummary: "modified scripts/player.gd",
       evidenceSummary: "[E1 PASSED]",
     });
-    expect(reviewPrompt).toContain("剥离实现者过程辩解");
-    expect(reviewPrompt).toContain("AC-1");
+    expect(reviewPrompt).not.toMatch(/private-branch-canary|implementer-argument-canary/);
+    for (const required of ["Add dash", "AC-1", "Dash cooldown", "modified scripts/player.gd", "[E1 PASSED]", "submit_review_verdict"]) {
+      expect(reviewPrompt).toContain(required);
+    }
   });
 
   it("P2: enforces L0/L1/L2 permission stratification, per-writer sandbox isolation, Lead fault freeze, and core requirement revocation", async () => {

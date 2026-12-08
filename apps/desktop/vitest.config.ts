@@ -31,7 +31,6 @@ export default defineConfig({
         "electron/agent/usage-store.ts",
         "electron/agent/godot-rpc-bridge.ts",
         "shared/godot-rpc.ts",
-        "shared/agent-instructions.ts",
         "electron/agent/lib/path-boundary.ts",
         "electron/agent/lib/atomic-write.ts",
         "electron/agent/lib/store.ts",

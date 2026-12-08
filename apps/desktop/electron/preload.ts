@@ -1,36 +1,17 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { AppUpdateStatus, GodotRpcStatusDto, XAgentApi } from "../shared/ipc";
+import type { AppUpdateStatus, GodotRpcStatusDto, IpcInvokeMap, XAgentApi } from "../shared/ipc";
 import type { OrchestrationSnapshot } from "../shared/orchestration";
 import { IPC_CHANNELS, IPC_EVENTS } from "../shared/ipc-channels";
 import { mountXAgentPath } from "./preload-path-helper";
 
-/**
- * Builds the invoke surface for every channel from the single source of truth
- * (IPC_CHANNELS + IpcInvokeMap). The generated methods are plain
- * `(...args) => ipcRenderer.invoke(channel, ...args)` forwards; key name ==
- * channel name is guaranteed by the compile-time coverage gate in shared/ipc.ts.
- *
- * **Sender-trust 透传契约 (issue #65 主题 H, 2026-08-31)**:
- * 不可信 sender 抛的 `SenderUntrustedError` 是 main 端 `ipcMain.handle` 抛出,
- * IPC 协议把它序列化进 reject payload, 这里的 forwarder **不 catch 不 wrap**,
- * 让它原样作为 rejected promise 传到 renderer 端 `await` 的 catch 块.
- * 渲染端用 `isSenderUntrustedError(e)` typeguard 区分业务错误.
- *
- * 这是 forwarder 必须保持的最小契约: 一旦 wrap 成 `throw new Error(...)`,
- * SenderUntrustedError tag 与 channel 字段都会丢, 渲染端退化到不能区分 sender
- * 不可信 vs 业务错误.
- */
-function makeInvokeApi(): Record<string, (...args: unknown[]) => Promise<unknown>> {
-  const api: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
-  for (const key of Object.keys(IPC_CHANNELS)) {
-    const channelKey = key as keyof typeof IPC_CHANNELS;
-    // 故意吞下 catch: ipcRenderer.invoke 的 reject 必须透传到 renderer 端,
-    // 这里 wrap 会破坏 SenderUntrustedError 契约.
-    const invoke = ((...args: unknown[]) =>
-      ipcRenderer.invoke(channelKey, ...args)) as (...args: unknown[]) => Promise<unknown>;
-    api[channelKey] = invoke;
-  }
-  return api;
+/** Only the generated dispatch table needs a cast. Check each exposed method against its DTO. */
+function makeInvokeApi(): IpcInvokeMap {
+  return Object.fromEntries(
+    Object.values(IPC_CHANNELS).map((channel) => [
+      channel,
+      (...args: unknown[]) => ipcRenderer.invoke(channel, ...args),
+    ]),
+  ) as IpcInvokeMap;
 }
 
 const api = makeInvokeApi();
@@ -141,8 +122,8 @@ const exposed: XAgentApi = {
     previewHandoff: api.orchPreviewHandoff,
     exportDiagnostics: api.orchExportDiagnostics,
   },
-  notifyAppReady: () => ipcRenderer.invoke(IPC_CHANNELS.appReady),
-} as XAgentApi;
+  notifyAppReady: api.appReady,
+};
 
 contextBridge.exposeInMainWorld("xAgent", exposed);
 

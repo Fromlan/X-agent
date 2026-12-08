@@ -8,8 +8,7 @@ single-maintainer project, so we keep the process small.
 For the project's overall architecture, Agent/Session internals, and
 conventions, see:
 
-- [`CLAUDE.md`](CLAUDE.md) — engineering conventions (Chinese)
-- [`AGENTS.md`](AGENTS.md) — Agent entry-point guidance
+- [`docs/agent.md`](docs/agent.md) — development and verification (Chinese)
 - [`docs/context.md`](docs/context.md) — domain glossary and design notes
 - [`docs/design.md`](docs/design.md) — UI/design tokens
 

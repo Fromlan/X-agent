@@ -141,8 +141,7 @@ export function buildDebiasedReviewPrompt(input: {
   );
 
   return [
-    "你是独立审查员（全新隔离会话，已刻意剥离实现者过程辩解与思维链）。",
-    "请仅依据下方原始需求、已确认方案、验收标准、实际差异与实测证据独立评估，并通过 MCP `submit_review_verdict` 提交结构化审查结论。",
+    "独立核对以下材料，通过 MCP `submit_review_verdict` 提交审查结论。",
     "",
     `## 原始需求\n标题：${input.requirement.title}\n描述：${input.requirement.description}`,
     chosenOpt

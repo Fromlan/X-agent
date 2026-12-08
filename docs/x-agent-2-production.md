@@ -38,7 +38,7 @@
 
 ### 完整生命周期状态机
 
-权威状态流转：`QUEUED` → `RESEARCH_DISCUSSING` → `AWAITING_DESIGN_CHOICE` → `AWAITING_PLAN_APPROVAL` → `IMPLEMENTING` → `VERIFYING`（失败转 `REWORKING` / `JOINT_DIAGNOSIS`）→ `MERGING_DELIVERING` → `AWAITING_USER_CONFIRMATION` → `SEDIMENTING_ARCHIVING` → `ARCHIVED`；另设异常/控制态 `PAUSED`、`SHELVED`、`ABORTED`。
+状态定义见 [RequirementState](../apps/desktop/shared/orchestration/types.ts)，流转与异常恢复见[编排器](../apps/desktop/electron/orchestration/orchestrator-runtime.ts)。
 
 | 阶段 | 动作与退出条件 |
 |---|---|
@@ -61,7 +61,7 @@
 
 ### 工作台与交互边界
 
-工作台的布局与断点见[设计规范](design.md#六布局壳层)，快捷键见[使用说明](../README.md#功能)。交互遵守以下边界。
+工作台的布局与断点见[设计规范](design.md#布局与反馈)，快捷键见[使用说明](../README.md#功能)。交互遵守以下边界。
 
 - **导航与执行分离**。打开需求时根据状态选择初始视图，进度条仅切换页面。批准计划成功后进入任务页，派发、验收、交付和最终确认仍需分别触发。权限审批、重启恢复和熔断提示始终位于正文上方。
 - **草稿按工程隔离**。普通需求和热修分别缓存标题与描述，负责人指令按需求 ID 缓存。仅在对应操作成功后清除已提交内容。切换工程或销毁渲染页面时清空内存草稿，不写入 SQLite 或长期记忆。
@@ -171,7 +171,7 @@
 
 ### 分级验收证据与状态枚举
 
-验收状态统一为：`PASSED`（通过）、`FAILED`（失败）、`BLOCKED`（阻塞）、`UNVERIFIED`（未验证）、`STALE`（已过期）。证据按任务类型由负责人写入计划版本，分级采集而不造假：
+[验收状态](../apps/desktop/shared/orchestration/types.ts)按候选版本记录。各级证据能回答的问题不同。
 
 | 级别 | 验收项 | 结论边界与产物 |
 |---|---|---|
@@ -205,34 +205,6 @@
 
 可视化流程编辑器、递归组队、远程执行和移动端留待后续评估。自动化采集能力未验证就绪前，绝不把缺失材料标为已通过。
 
-### 首批可独立审查的 P0 开发任务
-
-| 编号 | 前置 | 产物与验收 |
-|---|---|---|
-| **P0-01** | 无 | 定义连接器契约、结构化事件（含 `trace_id`/`causation_id`）与离线模拟器。Vitest 覆盖初始化、分段输出、审批拒绝、取消、异常退出与迟到回执，不访问真实账号 |
-| **P0-02** | P0-01 | Windows 进程托管模块。验证中文与空格路径、`.cmd` shim 规避、参数边界、静默心跳超时、Windows Job Objects 整树回收、`pid + createTime` 孤儿对账与日志脱敏 |
-| **P0-03** | P0-02 | Codex 连接器（App Server）。先验证无推理握手，再独立验证真实回合、审批、取消、续接，以及 Windows sandbox/审批状态同步与 daemon 异常恢复 |
-| **P0-04** | P0-02 | ACP 通用客户端与 DSH 连接器（`dsh --profile acp`）。验证能力协商、拒绝、恢复不回放、未知结果不重发，以及 Windows PowerShell 编码（`pwsh`）与工作区边界 |
-| **P0-05** | P0-02 | Claude Code 接入与合规对比。同时评估原生 CLI 与 `claude-agent-acp` 的登录/订阅 OAuth vs API Key 合规边界、Windows 权限与 `.cmd` 兼容性、中断与超上下文恢复行为，输出选型结论 |
-| **P0-06** | P0-03 至 05 | 输出版本化能力与合规矩阵、版本探针规则及双工具交接演练记录；标注未验证项与降级行为，决定可进入 P1 的工具组合 |
-| **P0-07** | P0-01 | 本地 SQLite 与短路径工作区原型。验证 Electron 43 内置 `node:sqlite`（与 `better-sqlite3` 备选对照）的 NSIS 打包、WAL 并发读写、强杀崩溃恢复、Schema 迁移与同盘符短路径硬链接行为 |
-| **P0-08** | 无（与 P0-03~05 并行） | Godot 4.7.2 运行期验证与隔离 Spike。在隔离 Godot 工程实测无污染 `--script`/包装场景注入、`Input.parse_input_event`、视口 PNG 抓帧、`--write-movie`/帧序列合成、`APPDATA` + 临时 `override.cfg` 存档隔离、以及 `.tscn/.uid` 合并后清 `uid_cache.bin` 重导入校验 |
-
-**第一项从 P0-01 开始**（P0-07、P0-08 可并行独立验证）。先写失败测试与模拟协议，不改现有聊天入口，不安装真实工具。真实模型验证与离线测试分离，使用隔离工程，涉及账号与费用的步骤单独列明。
-
-### 开工验收清单
-
-P0-01 从离线事件回放开始，模拟工具不得访问真实凭据。事件至少能区分需求、计划版本、角色、尝试、外部会话、顺序、`trace_id` 与 `causation_id`。下列场景已转为自动化 Vitest / 真实 Godot 4.7.2 / Electron Playwright E2E 回归（涉及真实付费模型推理的联测另行单列，未以模拟替代）：
-
-- [x] **P0（协议与进程）**：模拟分段输出、审批拒绝、取消后迟到回执与异常退出；验证拒绝不执行、迟到回执不覆盖新尝试、Windows `.cmd`/`.ps1` shim 直解、进程树含孙进程整树回收与 `pid + createTime` 孤儿对账（已由 `offline-simulator.test.ts`、`windows-process.test.ts`、`connectors-protocol.test.ts` 与本机零推理握手实测覆盖）。
-- [x] **P0（存储与 Godot Spike）**：验证 Electron 43 内置 `node:sqlite` WAL 崩溃重开不丢 Outbox 状态与 FTS5 检索；验证真实 Godot 4.7.2 隔离进程不污染正式工程 `user://` 存档，不改 `project.godot` 完成 `Input.parse_input_event` 模拟、视口 PNG 截图、FFmpeg 故事板 MP4 与 `uid_cache.bin` 重导入（已由 `store.test.ts` 与 `godot-runtime-harness.test.ts` 实测覆盖）。
-- [x] **P1（队列、熔断与恢复）**：连续入队两个需求；验证快速/标准/完整轨道切换；验证紧急插队 `SHELVED` 搁置与恢复基线校验；验证重启清理孤儿进程后未点「继续执行」不发起推理；验证同错误连续 3 次触发熔断暂停、额度耗尽不自行换人（已由 `orchestrator-e2e-invariants.test.ts` 覆盖）。
-- [x] **P2（协作与去偏）**：五位成员可见公共消息，结构化 MCP 仅点名一位时仅该成员回复；代码文本中出现 GDScript `@export`/`@onready` 不误触发唤醒；议题第 5 轮未决由负责人裁决不触发第 6 轮；成员互 `@` 回路自动升级负责人；审查会话剥离实现者辩解上下文（已由 `orchestrator-e2e-invariants.test.ts` 覆盖）。
-- [x] **P2（权限与并发写）**：L0 范围内读写毫秒级自动放行不惊动负责人；安装依赖/插件与越界访问强制拦截并升至 L2 由用户授权；联网调研在只读模式执行；并行写入任务各自运行在独立子工作区，合入前拦截越界路径，同文件任务强制串行；负责人故障后新派发与 L1 审批冻结；重大需求变更全队暂停并撤销旧计划（已由 `policy-engine.test.ts`、`schema.test.ts` 与 `orchestrator-e2e-invariants.test.ts` 覆盖）。
-- [x] **P3（Godot 验收与合并）**：制造连续失败验证团队联合诊断与熔断；缺少必需视频或未配剧本时标为 `BLOCKED`/`UNVERIFIED` 禁止交付；错连正式编辑器或存档未隔离时禁止自动试玩；并发修改同一 `.tscn` 拒绝静默文本合并并请用户裁决，合并后清 `uid_cache.bin` 重导入；检查点失败与正式编辑器未保存场景均阻止交付（已由 `godot-verifier.test.ts` 与 `orchestrator-e2e-invariants.test.ts` 覆盖）。
-- [x] **P3（交付、记忆与归档）**：交付后提出原范围修改直接返工并重新交付；一键恢复保护交付后手动编辑并撤销旧版确认资格；旧版确认按钮失效；点击当前版本「确认完成」后幂等沉淀三层 Markdown + FTS5 记忆且新决策 `superseded` 旧记忆，归档后下一项启动；完整 GUI 流程与重新加载已由 `e2e/orchestration-2-0.spec.ts` 验证。
-- [ ] **实模联测与效能对照（需真实账号与模型费用）**：使用真实付费账号分别执行 Codex / Claude Code / DSH 完整模型推理回合与双工具协作交付，并与单 Agent / 人工切换进行效能基准对照（见第 7 节）。
-
 ## 7. 迁移、资产承接、验证与回退
 
 - **协作工作台**直接启动，编排数据位于 `%USERPROFILE%\.x-agent\`，项目记忆位于工程的 `.x-agent/memory/`。旧会话数据保留在原位置。
@@ -242,4 +214,4 @@ P0-01 从离线事件回放开始，模拟工具不得访问真实凭据。事�
   3. 复用并加固 [shadow-git.ts](../apps/desktop/electron/agent/shadow-git.ts) 检查点与现有脱敏本地诊断导出能力。
 - **平滑去 Pi**：验证旧会话只读浏览与独立数据备份后，再从新产品移除 Pi 执行路径、供应商管理及强依赖。保留旧数据，禁止修改用户与 Pi CLI 共用的认证文件，新产品启动与运行完全不依赖 Pi。
 - **必测故障矩阵**：审批拒绝、L2 越权尝试、进程失联与僵尸进程、额度耗尽、无进展死循环、崩溃重启、重复回执、用户并发修改（代码与 `.tscn` 场景）、正式编辑器未保存冲突、错误编辑器路由、存档隔离失效与磁盘/文件锁失败。不得出现重复派写、静默覆盖、污染原存档、静默损毁场景或误报验收通过。
-- **工程验证与效能基准**：在 `apps/desktop` 按[开发指引](agent.md)执行 `typecheck`、`lint`、离线测试、`test:coverage` 与构建后 E2E；修改 Godot 相关代码时加入插件安装测试与真实 Godot 4.7.2 集成验证（未配环境明确记录，不以模拟替代）。对同一批单脚本修复（快速轨道）、跨场景功能（标准轨道）、复杂玩法与运行期缺陷（完整轨道），与单 Agent 及人工切换工具横向对比，记录总时长、人工转述次数、返工次数、漏检率与可得消耗；确认人工交接下降、快轨不退化且验收质量提升后，再评估提高并发规模。
+- **工程验证与效能基准**：[工程检查](agent.md)通过后，对同一批单脚本修复（快速轨道）、跨场景功能（标准轨道）、复杂玩法与运行期缺陷（完整轨道），与单 Agent 及人工切换工具横向对比，记录总时长、人工转述次数、返工次数、漏检率与可得消耗；确认人工交接下降、快轨不退化且验收质量提升后，再评估提高并发规模。

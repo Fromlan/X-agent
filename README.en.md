@@ -64,7 +64,7 @@ npm run test:e2e
 
 For real Godot integration tests, set `$env:GODOT_BIN` to the absolute path of a Godot 4.7.2 console executable, then run `npm run test:godot`. For documentation changes, also run `npm run doc:drift` and `npm run test:doc-drift` from the repository root.
 
-`apps/desktop` contains the Electron client, `packages/godot-editor-rpc` the Godot addon, and `packages/godot-pi` the native skill package. Read [CLAUDE.md](CLAUDE.md) for architecture and engineering conventions, and [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow.
+See the [development guide](docs/agent.md) and [contribution workflow](CONTRIBUTING.md).
 
 ## Feedback and contributions
 

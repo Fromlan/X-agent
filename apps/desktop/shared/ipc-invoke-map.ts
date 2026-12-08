@@ -305,14 +305,11 @@ export type IpcInvokeResult<K extends keyof IpcInvokeMap> =
   | Awaited<ReturnType<IpcInvokeMap[K]>>
   | SenderUntrustedError;
 
-declare const _assertInvokeMapCoverage: Exclude<
-  IpcChannelKey,
-  keyof IpcInvokeMap
-> extends never
-  ? Exclude<keyof IpcInvokeMap, IpcChannelKey> extends never
-    ? true
-    : never
-  : never;
+/** A missing or extra channel must fail compilation, not merely resolve to never. */
+type AssertEmpty<T extends never> = T;
+export type IpcChannelMismatch = AssertEmpty<
+  Exclude<IpcChannelKey, keyof IpcInvokeMap> | Exclude<keyof IpcInvokeMap, IpcChannelKey>
+>;
 
 export type UpdatesApi = {
   getStatus: IpcInvokeMap["getUpdateStatus"];

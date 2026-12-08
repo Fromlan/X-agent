@@ -6,21 +6,4 @@ disable-model-invocation: true
 
 # Change brief
 
-Synthesize what was already discussed. Do not run a new interview (use `/x-grill` if alignment is missing).
-
-## Output sections
-
-1. **Goal** — One paragraph.
-2. **Non-goals** — Explicit exclusions.
-3. **Touch files** — Paths expected to change (best effort from conversation + repo).
-4. **Acceptance** — Checkable outcomes.
-5. **Risks** — Top 1–3.
-
-## Persist
-
-Prefer writing under the project:
-
-- `.pi/briefs/<short-slug>.md` if `.pi/` exists or may be created, else
-- `.scratch/briefs/<short-slug>.md`
-
-Ask once if neither convention fits. Do **not** create GitHub/Linear issues unless the user asks.
+Summarize the agreed goal, exclusions, likely files, checkable outcomes and main risks. Save the brief under .pi/briefs/ or .scratch/briefs/ using a short slug. Ask if neither location fits. Create external issues only on request.

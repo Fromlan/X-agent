@@ -139,7 +139,7 @@ button:disabled {
 
 .btn-danger {
   background: var(--accent-red);
-  color: #ffffff;
+  color: var(--danger-text);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -566,12 +566,12 @@ input:not([type]):-webkit-autofill {
  * for colorblind users. */
 .status-icon-dot.status-error {
   background: var(--accent-red);
-  border-radius: 2px;
+  border-radius: var(--radius-status);
 }
 
 .status-icon-dot.status-starting {
   background: var(--accent-yellow);
-  border-radius: 2px;
+  border-radius: var(--radius-status);
   transform: rotate(45deg);
 }
 
@@ -758,7 +758,7 @@ body.is-resizing-column * {
 .confirm-modal .confirm-danger-action {
   background: var(--accent-red);
   border-color: var(--accent-red);
-  color: #ffffff;
+  color: var(--danger-text);
 }
 
 .confirm-modal .confirm-danger-action:hover:not(:disabled) {
@@ -1391,7 +1391,7 @@ body.is-resizing-column * {
   color: var(--text-secondary);
   background: transparent;
   border: 1px solid var(--border-primary);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color var(--motion-control), color var(--motion-control), border-color var(--motion-control);
   user-select: none;

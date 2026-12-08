@@ -5,18 +5,4 @@ description: Disciplined bug/performance diagnosis loop for a single session. Us
 
 # Diagnose
 
-Stay in one session. Do not spawn background agents.
-
-## Loop
-
-1. **Reproduce** — Steps, expected vs actual, environment (cwd, OS, relevant tools).
-2. **Minimise** — Smallest path that still fails (file, scene, input).
-3. **Hypothesise** — 1–3 ranked causes; pick the cheapest to falsify first.
-4. **Instrument** — Add temporary logs/asserts or read existing signals; remove noise after.
-5. **Fix** — Smallest change that addresses the confirmed cause.
-6. **Regression** — Re-run the reproduce path; add or adjust a test if the project has a test harness.
-
-## Anti-patterns
-
-- Shotgun edits across unrelated files before a confirmed cause.
-- Claiming “fixed” without re-running the failing path.
+In one session, minimize the failing input and record expected and actual behavior. Rank plausible causes and test the cheapest discriminator first. Remove temporary probes, fix the confirmed cause, repeat the reproduction and add a regression test where possible.

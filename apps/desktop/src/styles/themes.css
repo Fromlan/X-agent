@@ -589,6 +589,8 @@ body[data-theme="contrast-light"],
 :root,
 body,
 [data-theme-preview] {
+  --danger-text: #ffffff;
+  --radius-status: 2px;
   --brand-mark: var(--focus-ring);
   --bg-modal: var(--bg-header);
   --bg-card: var(--bg-header);
