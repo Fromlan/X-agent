@@ -1,10 +1,8 @@
 /**
- * Left sidebar for X-agent 2.0: project selector, Quick/Standard/Full requirement composer,
- * Hotfix preemption trigger, and serial requirement queue.
+ * Keep project actions visible and search the full queue while rendering a bounded page per group.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  ChevronDown,
   Flame,
   FolderOpen,
   Layers,
@@ -51,8 +49,8 @@ interface Props {
   busy: boolean;
   onSelectReq: (id: string) => void;
   onPickProject: () => void;
-  onEnqueue: (title: string, description: string, profile: ExecutionProfile) => Promise<void>;
-  onHotfix: (title: string, description: string) => Promise<void>;
+  resetSearch: number;
+  onCompose: (hotfix: boolean) => void;
   onResumeShelved: (id: string) => Promise<void>;
   onEnablePreResearch: (id: string) => Promise<void>;
   onOpenSettings?: () => void;
@@ -72,23 +70,26 @@ function stateChipTone(req: RequirementRecord): string {
   return "orch-chip-blue";
 }
 
+/** Filter the complete queue independently of the visible page. */
 export function OrchSidebar({
   snapshot,
   selectedReqId,
   busy,
   onSelectReq,
   onPickProject,
-  onEnqueue,
-  onHotfix,
+  resetSearch,
+  onCompose,
   onResumeShelved,
   onEnablePreResearch,
   onOpenSettings,
 }: Props) {
-  const [showNew, setShowNew] = useState(false);
-  const [hotfixMode, setHotfixMode] = useState(false);
-  const [title, setTitle] = useState("");
-  const [desc, setDesc] = useState("");
-  const [profile, setProfile] = useState<ExecutionProfile>("standard");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(30);
+  useEffect(() => { setQuery(""); setLimit(30); }, [resetSearch]);
+  const term = query.trim().toLowerCase();
+  const matches = term ? snapshot.requirements.filter((r) =>
+    [r.title, r.description, STATE_LABELS[r.state], r.id].some((value) => value.toLowerCase().includes(term)),
+  ) : snapshot.requirements;
 
   const projectName = snapshot.projectPath
     ? snapshot.projectPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || snapshot.projectPath
@@ -97,35 +98,30 @@ export function OrchSidebar({
   const activeReq = snapshot.requirements.find((r) => r.id === snapshot.activeRequirementId);
   const canPreResearch = activeReq?.state === "AWAITING_USER_CONFIRMATION";
 
-  const handleSubmit = async () => {
-    if (!title.trim()) return;
-    if (hotfixMode) {
-      await onHotfix(title.trim(), desc.trim() || title.trim());
-    } else {
-      await onEnqueue(title.trim(), desc.trim() || title.trim(), profile);
-    }
-    setTitle("");
-    setDesc("");
-    setShowNew(false);
-    setHotfixMode(false);
-  };
-
+  /** Keep a selected search result visible after the filter is cleared. */
   const renderGroup = (label: string, items: RequirementRecord[]) => {
     if (items.length === 0) return null;
+    const page = items.slice(0, limit);
+    const selected = items.find((item) => item.id === selectedReqId);
+    if (selected && !page.includes(selected)) page.push(selected);
     return (
       <div className="orch-group">
         <div className="orch-group-label">
           {label} · {items.length}
         </div>
-        {items.map((req) => (
+        {page.map((req) => (
           <div
             key={req.id}
             role="button"
+            aria-current={selectedReqId === req.id ? "true" : undefined}
             tabIndex={0}
             className={`orch-req-item ${selectedReqId === req.id ? "selected" : ""}`}
             onClick={() => onSelectReq(req.id)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") onSelectReq(req.id);
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onSelectReq(req.id);
+              }
             }}
           >
             <div className="orch-req-title" title={req.title}>
@@ -172,16 +168,21 @@ export function OrchSidebar({
             )}
           </div>
         ))}
+        {items.length > page.length && (
+          <button className="orch-btn orch-btn-ghost" onClick={() => setLimit((n) => n + 30)}>
+            显示更多 · 剩余 {items.length - page.length}
+          </button>
+        )}
       </div>
     );
   };
 
-  const activeItems = snapshot.requirements.filter(
+  const activeItems = matches.filter(
     (r) => r.state !== "QUEUED" && r.state !== "ARCHIVED" && r.state !== "ABORTED" && r.state !== "SHELVED",
   );
-  const shelvedItems = snapshot.requirements.filter((r) => r.state === "SHELVED");
-  const queuedItems = snapshot.requirements.filter((r) => r.state === "QUEUED");
-  const closedItems = snapshot.requirements.filter(
+  const shelvedItems = matches.filter((r) => r.state === "SHELVED");
+  const queuedItems = matches.filter((r) => r.state === "QUEUED");
+  const closedItems = matches.filter(
     (r) => r.state === "ARCHIVED" || r.state === "ABORTED",
   );
 
@@ -203,16 +204,14 @@ export function OrchSidebar({
         </button>
       </div>
 
-      <div className="orch-scroll">
+      <div className="orch-queue-tools">
         <div className="orch-row">
           <button
             type="button"
             className="orch-btn orch-btn-tonal orch-flex-1"
             disabled={busy || !snapshot.projectPath}
-            onClick={() => {
-              setHotfixMode(false);
-              setShowNew((v) => !v);
-            }}
+            title="新建需求 (Ctrl+N)"
+            onClick={() => onCompose(false)}
           >
             <Plus size={14} /> 新建需求
           </button>
@@ -221,81 +220,30 @@ export function OrchSidebar({
             className="orch-btn orch-btn-ghost"
             disabled={busy || !snapshot.projectPath}
             title="搁置当前需求，插队快速热修"
-            onClick={() => {
-              setHotfixMode(true);
-              setShowNew(true);
-            }}
+            onClick={() => onCompose(true)}
           >
             <Flame size={13} /> 热修
           </button>
         </div>
 
-        {showNew && (
-          <div className="orch-card-subtle orch-section-stack">
-            <div className="orch-row-between">
-              <span className="orch-label-strong">
-                {hotfixMode ? "紧急热修" : "新建需求"}
-              </span>
-              <button
-                type="button"
-                className="orch-btn orch-btn-ghost orch-btn-icon"
-                aria-label="关闭"
-                onClick={() => setShowNew(false)}
-              >
-                <X size={13} />
-              </button>
-            </div>
-            <input
-              className="orch-input"
-              placeholder="需求标题（如：添加土狼时间跳跃）"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <textarea
-              className="orch-textarea"
-              placeholder="目标、验收要点与约束"
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-            />
-            {!hotfixMode && (
-              <div className="orch-select-wrap orch-select-wrap-full">
-                <select
-                  className="orch-select"
-                  aria-label="执行轨道"
-                  value={profile}
-                  onChange={(e) => setProfile(e.target.value as ExecutionProfile)}
-                >
-                  <option value="quick">快速轨道 · 单脚本 / 调参</option>
-                  <option value="standard">标准轨道 · 常规功能</option>
-                  <option value="full">完整团队 · 核心玩法 / 架构</option>
-                </select>
-                <ChevronDown size={13} className="orch-select-chevron" />
-              </div>
-            )}
-            <div className="orch-row-between">
-              <button
-                type="button"
-                className="orch-btn orch-btn-ghost orch-btn-sm"
-                onClick={() => setShowNew(false)}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="orch-btn orch-btn-primary orch-btn-sm"
-                disabled={busy || !title.trim()}
-                onClick={() => void handleSubmit()}
-              >
-                {hotfixMode ? "开始热修" : "加入队列"}
-              </button>
-            </div>
+        {snapshot.requirements.length > 0 && (
+          <div className="orch-search">
+            <Search size={14} />
+            <input aria-label="搜索需求" placeholder="搜索需求" value={query}
+              onChange={(e) => { setQuery(e.target.value); setLimit(30); }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Escape") setQuery("");
+                if (e.key === "Enter" && matches.length === 1) onSelectReq(matches[0]!.id);
+              }} />
+            {query && <button className="orch-btn orch-btn-ghost orch-btn-icon" aria-label="清空搜索"
+              onClick={() => setQuery("")}><X size={13} /></button>}
           </div>
         )}
-
-        {snapshot.requirements.length === 0 ? (
-          <div className="orch-empty">
-            {snapshot.projectPath ? "暂无需求，点击上方新建。" : "请先选择工程目录。"}
-          </div>
+      </div>
+      <div className="orch-scroll">
+        {matches.length === 0 ? (
+          term && <div className="orch-empty-quiet" role="status">没有匹配的需求</div>
         ) : (
           <>
             {renderGroup("进行中", activeItems)}

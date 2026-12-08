@@ -1,8 +1,9 @@
 /**
  * Top-level X-agent 2.0 multi-agent workbench composing Sidebar, Center, and Right panels.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { OrchestrationSnapshot } from "@shared/orchestration";
+import { RequirementComposer, type DraftMode } from "./RequirementComposer";
 import { OrchSidebar } from "./OrchSidebar";
 import { OrchCenterPanel } from "./OrchCenterPanel";
 import { OrchRightPanel } from "./OrchRightPanel";
@@ -16,6 +17,7 @@ interface Props {
   runAction: <T>(fn: () => Promise<T>, successNotice?: string) => Promise<T | undefined>;
 }
 
+/** Scope navigation, in-memory drafts and action results to the current project. */
 export function OrchestrationWorkbench({
   snapshot,
   busy,
@@ -24,6 +26,36 @@ export function OrchestrationWorkbench({
   onOpenSettings,
   runAction,
 }: Props) {
+  const [mode, setMode] = useState<DraftMode | null>(null);
+  const [resetSearch, setResetSearch] = useState(0);
+  const [left, setLeft] = useState(true);
+  const [right, setRight] = useState<boolean | null>(null);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1120px)").matches);
+  const cache = useRef({ normal: { title: "", description: "" }, hotfix: { title: "", description: "" } });
+  const drafts = useRef(new Map<string, string>());
+  const showRight = right ?? (!!snapshot.projectPath && !compact);
+  const showLeft = left && !(compact && showRight);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1120px)");
+    const resize = () => setCompact(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+
+  useEffect(() => {
+    const shortcuts = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || !event.ctrlKey || event.altKey ||
+          document.querySelector('[role="dialog"], dialog[open], .settings-nav')) return;
+      if (event.key.toLowerCase() === "n" && !event.shiftKey && snapshot.projectPath && !busy) {
+        event.preventDefault();
+        setMode("normal");
+      }
+    };
+    window.addEventListener("keydown", shortcuts);
+    return () => window.removeEventListener("keydown", shortcuts);
+  }, [busy, snapshot.projectPath]);
+
   const [selectedReqId, setSelectedReqId] = useState<string | null>(
     snapshot.activeRequirementId ?? snapshot.requirements[0]?.id ?? null,
   );
@@ -41,27 +73,15 @@ export function OrchestrationWorkbench({
     snapshot.requirements.find((r) => r.id === selectedReqId) ?? null;
 
   return (
-    <div className="orch-shell" data-testid="x-agent-2-workbench">
+    <div className="orch-shell" data-left={showLeft} data-right={showRight} data-testid="x-agent-2-workbench">
       <OrchSidebar
         snapshot={snapshot}
         selectedReqId={selectedReqId}
         busy={busy}
-        onSelectReq={setSelectedReqId}
+        onSelectReq={(id) => { setMode(null); setSelectedReqId(id); }}
+        resetSearch={resetSearch}
+        onCompose={(urgent) => setMode(urgent ? "hotfix" : "normal")}
         onPickProject={() => void runAction(() => window.xAgent.orchestration.pickProject())}
-        onEnqueue={async (title, description, profile) => {
-          const res = await runAction(
-            () => window.xAgent.orchestration.enqueueRequirement({ title, description, profile }),
-            `已入队「${title}」`,
-          );
-          if (res?.requirement) setSelectedReqId(res.requirement.id);
-        }}
-        onHotfix={async (title, description) => {
-          const res = await runAction(
-            () => window.xAgent.orchestration.shelveForHotfix({ title, description }),
-            `已启动紧急热修「${title}」`,
-          );
-          if (res?.hotfix) setSelectedReqId(res.hotfix.id);
-        }}
         onResumeShelved={async (id) => {
           await runAction(
             () => window.xAgent.orchestration.resumeShelved(id),
@@ -78,6 +98,34 @@ export function OrchestrationWorkbench({
       />
 
       <OrchCenterPanel
+        key={selectedReq?.id ?? "empty"}
+        drafts={drafts.current}
+        showLeft={showLeft}
+        showRight={showRight}
+        onToggleLeft={() => {
+          if (compact && showRight) setRight(false);
+          setLeft(!showLeft);
+        }}
+        onToggleRight={() => setRight(!showRight)}
+        onStart={() => {
+          if (snapshot.projectPath) setMode("normal");
+          else void runAction(() => window.xAgent.orchestration.pickProject());
+        }}
+        composing={!!mode}
+        composer={<RequirementComposer cache={cache.current} mode={mode} busy={busy}
+          activeTitle={snapshot.requirements.find((r) => r.id === snapshot.activeRequirementId)?.title}
+          onClose={() => setMode(null)}
+          onSubmit={async (kind, title, description, profile) => {
+            const api = window.xAgent.orchestration;
+            const created = kind === "hotfix"
+              ? (await runAction(() => api.shelveForHotfix({ title, description }), "已启动紧急热修"))?.hotfix
+              : (await runAction(() => api.enqueueRequirement({ title, description, profile }), "已加入队列"))?.requirement;
+            if (!created) return false;
+            setResetSearch((n) => n + 1);
+            setSelectedReqId(created.id);
+            setMode(null);
+            return true;
+          }} />}
         snapshot={snapshot}
         requirement={selectedReq}
         busy={busy}
@@ -99,15 +147,15 @@ export function OrchestrationWorkbench({
           );
         }}
         onSendDirective={async (reqId, content) => {
-          await runAction(() =>
+          return (await runAction(() =>
             window.xAgent.orchestration.sendLeadDirective({ requirementId: reqId, content }),
-          );
+          ))?.ok === true;
         }}
         onRunLeadTurn={async (reqId, instruction) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.runLeadTurn({ requirementId: reqId, instruction }),
             "负责人已推进当前阶段",
-          );
+          ))?.ok === true;
         }}
         onSelectDesign={async (reqId, optionId) => {
           await runAction(
@@ -116,16 +164,16 @@ export function OrchestrationWorkbench({
           );
         }}
         onApprovePlan={async (reqId, planVersion) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.approvePlan({ requirementId: reqId, planVersion }),
             `已批准计划 v${planVersion}`,
-          );
+          ))?.ok === true;
         }}
         onCoreChange={async (reqId, newDescription) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.requestCoreChange({ requirementId: reqId, newDescription }),
             "已撤销旧计划并重开调研",
-          );
+          ))?.ok === true;
         }}
         onDispatchTasks={async (reqId) => {
           await runAction(
@@ -156,10 +204,10 @@ export function OrchestrationWorkbench({
           );
         }}
         onRework={async (reqId, feedback) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.requestInScopeRework({ requirementId: reqId, feedback }),
             "已转回原范围返工",
-          );
+          ))?.ok === true;
         }}
         onConfirmComplete={async (reqId, deliveryVersion) => {
           await runAction(
@@ -177,7 +225,7 @@ export function OrchestrationWorkbench({
 
       <OrchRightPanel
         snapshot={snapshot}
-        activeReqId={selectedReq?.id ?? null}
+        activeReqId={selectedReq?.id === snapshot.activeRequirementId ? selectedReq.id : null}
         busy={busy}
         onApplyPreset={async (presetId) => {
           if (!snapshot.projectPath) return;
@@ -205,19 +253,19 @@ export function OrchestrationWorkbench({
           await runAction(() => window.xAgent.orchestration.resumeMember(roleId), `已恢复成员 ${roleId}`);
         }}
         onNudgeMember={async (reqId, targetRoleId, note) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.nudgeMember({ requirementId: reqId, targetRoleId, note }),
             `已发送纠偏至 ${targetRoleId}`,
-          );
+          ))?.ok === true;
         }}
         onProbeEnv={async () => {
           await runAction(() => window.xAgent.orchestration.probeEnvironment(true), "环境体检完成");
         }}
         onUpdateMemory={async (id, title, content) => {
-          await runAction(
+          return (await runAction(
             () => window.xAgent.orchestration.updateMemory({ id, title, content }),
             "已更新长期记忆",
-          );
+          ))?.ok === true;
         }}
         onDeleteMemory={async (id) => {
           await runAction(() => window.xAgent.orchestration.deleteMemory(id), "已删除长期记忆");

@@ -5,7 +5,7 @@
  *   - Three-tier long-term memory viewer/editor/deleter (Personal / Project / Role)
  *   - Built-in decoupled Godot 4.7 knowledge docs search & reader
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Brain,
@@ -58,12 +58,13 @@ interface Props {
   onSwapAgent: (roleId: string, toolId: AgentToolId) => Promise<void>;
   onPauseMember: (roleId: string) => Promise<void>;
   onResumeMember: (roleId: string) => Promise<void>;
-  onNudgeMember: (reqId: string, roleId: string, note: string) => Promise<void>;
+  onNudgeMember: (reqId: string, roleId: string, note: string) => Promise<boolean>;
   onProbeEnv: () => Promise<void>;
-  onUpdateMemory: (id: string, title: string, content: string) => Promise<void>;
+  onUpdateMemory: (id: string, title: string, content: string) => Promise<boolean>;
   onDeleteMemory: (id: string) => Promise<void>;
 }
 
+/** Keep team controls and document results available across panel toggles. */
 export function OrchRightPanel({
   snapshot,
   activeReqId,
@@ -88,17 +89,38 @@ export function OrchRightPanel({
   const [docHits, setDocHits] = useState<Array<{ path: string; title: string; score: number; excerpt: string }>>([]);
   const [docContent, setDocContent] = useState<{ title: string; content: string } | null>(null);
 
+  const request = useRef(0);
+  const [docStatus, setDocStatus] = useState("");
+  useEffect(() => { setNudgeTarget(null); setNudgeText(""); }, [activeReqId]);
+
+  /** A slower read must never replace results for a newer query. */
   const runDocSearch = async () => {
     if (!docQuery.trim()) return;
-    const res = await window.xAgent.orchestration.searchGodotDocs({ query: docQuery.trim(), limit: 8 });
-    setDocHits(res.hits);
+    const token = ++request.current;
+    setDocStatus("正在检索…");
     setDocContent(null);
+    setDocHits([]);
+    try {
+      const res = await window.xAgent.orchestration.searchGodotDocs({ query: docQuery.trim(), limit: 8 });
+      if (token !== request.current) return;
+      setDocHits(res.hits);
+      setDocStatus(res.hits.length ? "" : "未找到相关文档，请换个关键词。");
+    } catch {
+      if (token === request.current) setDocStatus("检索失败，请重试。");
+    }
   };
 
+  /** Keep the result list available when reading a document fails. */
   const openDoc = async (path: string) => {
-    const res = await window.xAgent.orchestration.readGodotDoc(path);
-    if (res.ok) {
-      setDocContent({ title: res.title, content: res.content });
+    const token = ++request.current;
+    setDocStatus("正在读取…");
+    try {
+      const res = await window.xAgent.orchestration.readGodotDoc(path);
+      if (token !== request.current) return;
+      setDocStatus(res.ok ? "" : res.error);
+      if (res.ok) setDocContent({ title: res.title, content: res.content });
+    } catch {
+      if (token === request.current) setDocStatus("读取失败，请重试。");
     }
   };
 
@@ -257,9 +279,10 @@ export function OrchRightPanel({
                           type="button"
                           className="orch-btn orch-btn-ghost orch-btn-sm"
                           disabled={busy || !activeReqId}
-                          onClick={() =>
-                            setNudgeTarget((cur) => (cur === m.roleId ? null : m.roleId))
-                          }
+                          onClick={() => {
+                            if (nudgeTarget !== m.roleId) setNudgeText("");
+                            setNudgeTarget((cur) => (cur === m.roleId ? null : m.roleId));
+                          }}
                           title="发送纠偏备注（同步抄送负责人）"
                         >
                           纠偏
@@ -271,6 +294,7 @@ export function OrchRightPanel({
                           <input
                             className="orch-input orch-input-sm orch-flex-1"
                             placeholder="纠偏备注（自动抄送负责人）"
+                            disabled={busy}
                             value={nudgeText}
                             onChange={(e) => setNudgeText(e.target.value)}
                           />
@@ -280,7 +304,7 @@ export function OrchRightPanel({
                             disabled={busy || !nudgeText.trim()}
                             aria-label="发送纠偏"
                             onClick={async () => {
-                              await onNudgeMember(activeReqId, m.roleId, nudgeText.trim());
+                              if (!await onNudgeMember(activeReqId, m.roleId, nudgeText.trim())) return;
                               setNudgeText("");
                               setNudgeTarget(null);
                             }}
@@ -419,11 +443,13 @@ export function OrchRightPanel({
                     <div className="orch-section-stack">
                       <input
                         className="orch-input orch-input-sm"
+                        disabled={busy}
                         value={editMemTitle}
                         onChange={(e) => setEditMemTitle(e.target.value)}
                       />
                       <textarea
                         className="orch-textarea"
+                        disabled={busy}
                         value={editMemContent}
                         onChange={(e) => setEditMemContent(e.target.value)}
                       />
@@ -440,7 +466,7 @@ export function OrchRightPanel({
                           className="orch-btn orch-btn-primary orch-btn-sm"
                           disabled={busy || !editMemTitle.trim()}
                           onClick={async () => {
-                            await onUpdateMemory(mem.id, editMemTitle.trim(), editMemContent.trim());
+                            if (!await onUpdateMemory(mem.id, editMemTitle.trim(), editMemContent.trim())) return;
                             setEditingMemId(null);
                           }}
                         >
@@ -468,21 +494,28 @@ export function OrchRightPanel({
                 className="orch-input orch-flex-1"
                 placeholder="检索 Godot 4.7 文档..."
                 value={docQuery}
-                onChange={(e) => setDocQuery(e.target.value)}
+                onChange={(e) => {
+                  request.current++;
+                  setDocQuery(e.target.value);
+                  setDocStatus("");
+                  setDocContent(null);
+                  setDocHits([]);
+                }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void runDocSearch();
+                  if (!e.nativeEvent.isComposing && e.key === "Enter") void runDocSearch();
                 }}
               />
               <button
                 type="button"
                 className="orch-btn orch-btn-primary orch-btn-icon"
-                aria-label="检索文档"
+                aria-label="检索文档" disabled={!docQuery.trim()}
                 onClick={() => void runDocSearch()}
               >
                 <Search size={13} />
               </button>
             </div>
 
+            {docStatus && <div role="status" className="orch-empty-quiet">{docStatus}</div>}
             {docContent ? (
               <div className="orch-card">
                 <div className="orch-row-between">
@@ -498,7 +531,7 @@ export function OrchRightPanel({
                 <div className="orch-code-box">{docContent.content}</div>
               </div>
             ) : docHits.length === 0 ? (
-              <div className="orch-empty">输入节点、GDScript 或渲染关键词检索内置文档。</div>
+              !docStatus && <div className="orch-empty">输入节点、GDScript 或渲染关键词检索内置文档。</div>
             ) : (
               <div className="orch-group">
                 {docHits.map((h) => (

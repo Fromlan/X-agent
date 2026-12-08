@@ -21,11 +21,20 @@ This branch opens directly in the multi-agent workbench. Existing single-session
 
 ## Getting started
 
-Select a project folder, review the environment and team assignments, then create a requirement with acceptance criteria. Sign in to the external tools assigned to your team before running real tasks. The simulator supports offline workflow testing.
+1. Select the project folder. For Godot, choose the directory containing `project.godot`.
+2. Check the environment and role assignments in the right panel. Sign in to the assigned external tools before running real tasks. Use the simulator to try the workflow offline.
+3. Press **Ctrl+N**, enter a title and acceptance criteria, choose an execution profile, then press **Ctrl+Enter** to queue the requirement.
+4. Advance the discussion and review any proposed designs. Approving the plan opens Tasks. Dispatch ready tasks, verify the result, deliver it and confirm completion after testing.
+
+![Design selection with the requirement queue and team panel](docs/screenshots/collaboration-workbench.png)
 
 ## Features
 
-The workbench brings together requirements, team discussions, plan approval, task dispatch, verification, delivery, memory and Godot documentation. Use Ctrl+, to open appearance, diagnostics and Godot settings. The **27 Godot tools** are disabled by default.
+- Use the buttons at either end of the center toolbar to toggle the queue and team panels. Narrow windows show one side panel at a time. Stage links change the view without approving or delivering work.
+- Search all requirements by title, description, status or ID, including rows outside the current page. Press **Enter** to open a single match or **Esc** to clear the search.
+- Press **Esc** to put a draft aside. Standard requests and hotfixes keep separate drafts. Starting a hotfix shelves the active requirement. Resume it from the shelved group.
+- In the discussion editor, **Ctrl+Enter** sends a directive. Each requirement keeps its own unsent text. Failed submissions retain the input. Drafts live in memory and clear on project switch, reload or exit.
+- Use **Ctrl+,** for appearance, diagnostics and Godot settings. The **27 Godot tools** are disabled by default.
 
 ## Security and privacy
 

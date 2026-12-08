@@ -3,7 +3,7 @@
  * single-focus hero card (decision gate / composer / delivery confirmation), tasks & sandboxes,
  * Godot E1-E3 verification, and causal trace log.
  */
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -15,6 +15,10 @@ import {
   GitMerge,
   ListChecks,
   MessageSquare,
+  PanelLeft,
+  PanelRight,
+  FolderOpen,
+  Plus,
   Play,
   RotateCcw,
   Send,
@@ -93,7 +97,24 @@ function resolveRailIndex(state: RequirementState): number {
   }
 }
 
+/** Choose the first useful view when opening a requirement. */
+function stageTab(state?: RequirementState): CenterTab {
+  if (state === "IMPLEMENTING" || state === "REWORKING") return "tasks";
+  if (state === "VERIFYING" || state === "AWAITING_USER_CONFIRMATION" || state === "MERGING_DELIVERING") return "verification";
+  if (state === "ARCHIVED") return "verification";
+  if (state === "ABORTED") return "tasks";
+  return "discussion";
+}
+
 interface Props {
+  drafts: Map<string, string>;
+  showLeft: boolean;
+  showRight: boolean;
+  onToggleLeft: () => void;
+  onToggleRight: () => void;
+  onStart: () => void;
+  composer: ReactNode;
+  composing: boolean;
   snapshot: OrchestrationSnapshot;
   requirement: RequirementRecord | null;
   busy: boolean;
@@ -102,21 +123,23 @@ interface Props {
   onResumeRestart: () => Promise<void>;
   onResolveBreaker: (reqId: string, action: "continue" | "abort") => Promise<void>;
   onDecideApproval: (approvalId: string, approved: boolean, decidedBy: "lead" | "user") => Promise<void>;
-  onSendDirective: (reqId: string, text: string) => Promise<void>;
-  onRunLeadTurn: (reqId: string, instruction?: string) => Promise<void>;
+  onSendDirective: (reqId: string, text: string) => Promise<boolean>;
+  onRunLeadTurn: (reqId: string, instruction?: string) => Promise<boolean>;
   onSelectDesign: (reqId: string, optionId: string) => Promise<void>;
-  onApprovePlan: (reqId: string, planVersion: number) => Promise<void>;
-  onCoreChange: (reqId: string, desc: string) => Promise<void>;
+  onApprovePlan: (reqId: string, planVersion: number) => Promise<boolean>;
+  onCoreChange: (reqId: string, desc: string) => Promise<boolean>;
   onDispatchTasks: (reqId: string) => Promise<void>;
   onRunVerification: (reqId: string, level: "E1" | "E2" | "E3", scenePath?: string, requireVideo?: boolean) => Promise<void>;
   onDeliver: (reqId: string, summary: string) => Promise<void>;
   onRestoreDelivery: (reqId: string, deliveryVersion: number) => Promise<void>;
-  onRework: (reqId: string, feedback: string) => Promise<void>;
+  onRework: (reqId: string, feedback: string) => Promise<boolean>;
   onConfirmComplete: (reqId: string, deliveryVersion: number) => Promise<void>;
   onExportDiagnostics: () => Promise<void>;
 }
 
+/** Keep project actions reachable even with both side panels closed. */
 export function OrchCenterPanel({
+  drafts, showLeft, showRight, onToggleLeft, onToggleRight, onStart, composer, composing,
   snapshot,
   requirement,
   busy,
@@ -138,8 +161,16 @@ export function OrchCenterPanel({
   onConfirmComplete,
   onExportDiagnostics,
 }: Props) {
-  const [tab, setTab] = useState<CenterTab>("discussion");
-  const [directive, setDirective] = useState("");
+  const [tab, setTab] = useState<CenterTab>(() => stageTab(requirement?.state));
+  const id = requirement?.id ?? "";
+  const [directive, setText] = useState(() => drafts.get(id) ?? "");
+  /** Restore per-requirement input after a switch without persisting private text. */
+  const setDirective = (value: string) => {
+    if (value) drafts.set(id, value);
+    else drafts.delete(id);
+    setText(value);
+  };
+  const closed = requirement?.state === "ARCHIVED" || requirement?.state === "ABORTED";
   const [reworkNote, setReworkNote] = useState("");
   const [coreChangeNote, setCoreChangeNote] = useState("");
   const [showCoreChange, setShowCoreChange] = useState(false);
@@ -161,20 +192,22 @@ export function OrchCenterPanel({
     ? snapshot.discussions.filter((d) => d.requirementId === requirement.id)
     : [];
 
+  const events = snapshot.recentEvents.filter((event) => event.requirementId === requirement?.id);
   const hasOpenGate =
     Boolean(requirement?.designDecision && requirement.state === "AWAITING_DESIGN_CHOICE") ||
     Boolean(activePlan && activePlan.status === "draft");
 
   const handleSendDirective = async () => {
     if (!requirement || !directive.trim() || busy) return;
-    await onSendDirective(requirement.id, directive.trim());
-    setDirective("");
+    if (await onSendDirective(requirement.id, directive.trim())) setDirective("");
   };
 
   return (
     <main className="orch-pane orch-center">
       <div className="orch-pane-header">
-        <div className="orch-tabs" role="tablist" aria-label="工作台视图">
+        <button className="orch-btn orch-btn-ghost orch-btn-icon" aria-label="需求队列" aria-expanded={showLeft}
+          title={showLeft ? "收起需求队列" : "展开需求队列"} onClick={onToggleLeft}><PanelLeft size={16} /></button>
+        {requirement && !composing ? <div className="orch-tabs" role="tablist" aria-label="工作台视图">
           <button
             type="button"
             role="tab"
@@ -211,20 +244,26 @@ export function OrchCenterPanel({
           >
             <Activity size={13} /> 日志
           </button>
-        </div>
-
+        </div> : <span className="orch-pane-title orch-truncate">{composing ? snapshot.projectPath?.split(/[\\/]/).pop() : "工作台"}</span>}
+        <span className="orch-flex-1" />
+        {busy && <span role="status" className="orch-muted">处理中…</span>}
+        {!showLeft && snapshot.projectPath && !composing &&
+          <button className="orch-btn orch-btn-ghost orch-btn-icon" aria-label="新建需求" title="新建需求 (Ctrl+N)"
+            disabled={busy} onClick={onStart}><Plus size={16} /></button>}
         <button
           type="button"
-          className="orch-btn orch-btn-ghost orch-btn-sm"
+          className="orch-btn orch-btn-ghost orch-btn-icon"
           disabled={busy}
           onClick={() => void onExportDiagnostics()}
-          title="导出脱敏因果诊断包"
+          aria-label="导出协作诊断包" title="导出协作诊断包（已脱敏）"
         >
-          <Download size={13} /> 诊断包
+          <Download size={15} />
         </button>
+        <button className="orch-btn orch-btn-ghost orch-btn-icon" aria-label="团队与工具" aria-expanded={showRight}
+          title={showRight ? "收起团队与工具" : "展开团队与工具"} onClick={onToggleRight}><PanelRight size={16} /></button>
       </div>
 
-      <div className="orch-center-scroll">
+      <div className="orch-center-scroll" key={composing ? "new" : tab}>
         <div className="orch-center-inner">
           {/* Actionable Global Attention Strip: Restart Resume / Circuit Breaker / Approvals */}
 
@@ -313,15 +352,17 @@ export function OrchCenterPanel({
             </div>
           ))}
 
-          {!requirement ? (
+          {composer}
+          {composing ? null : !requirement ? (
             <div className="orch-empty-state">
-              <div className="orch-empty-icon">
-                <Sparkles size={18} />
-              </div>
-              <div className="orch-empty-title">准备就绪</div>
+              <div className="orch-empty-icon"><FolderOpen size={24} /></div>
+              <h1 className="orch-empty-title">{snapshot.projectPath ? "想为工程添加什么？" : "打开工程，开始协作"}</h1>
               <div className="orch-empty-hint">
-                从左侧新建或选择需求，在右栏配置团队角色后即可开始协作。
+                {snapshot.projectPath ? "写下目标和验收要求，再选择执行方式。" : "选择 Godot 4 或其他本地工程目录。"}
               </div>
+              <button className="orch-btn orch-btn-primary" disabled={busy} onClick={onStart}>
+                {snapshot.projectPath ? <><Plus size={15} /> 创建首个需求</> : <><FolderOpen size={15} /> 选择工程</>}
+              </button>
             </div>
           ) : (
             <>
@@ -336,18 +377,18 @@ export function OrchCenterPanel({
                     {requirement.leadFaulted && (
                       <span className="orch-chip orch-chip-red">负责人故障</span>
                     )}
-                    <button
+                    {!closed && <button
                       type="button"
                       className="orch-btn orch-btn-ghost orch-btn-sm"
                       disabled={busy}
                       onClick={() => setShowCoreChange((v) => !v)}
                     >
                       <GitBranch size={12} /> 变更需求
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
-                {requirement.description && (
+                {requirement.description && requirement.description !== requirement.title && (
                   <p className="orch-req-desc">{requirement.description}</p>
                 )}
 
@@ -358,14 +399,16 @@ export function OrchCenterPanel({
                     return (
                       <Fragment key={step.key}>
                         {i > 0 && <span className={`orch-rail-sep ${done ? "done" : ""}`} />}
-                        <span className={`orch-rail-node ${done ? "done" : current ? "current" : ""}`}>
+                        <button type="button" aria-current={current ? "step" : undefined}
+                          onClick={() => setTab(step.key === "ARCHIVED" ? "events" : stageTab(step.key))}
+                          className={`orch-rail-node ${done ? "done" : current ? "current" : ""}`}>
                           {done ? (
                             <Check size={11} />
                           ) : current ? (
                             <span className="orch-dot orch-dot-blue" />
                           ) : null}
                           {step.label}
-                        </span>
+                        </button>
                       </Fragment>
                     );
                   })}
@@ -379,6 +422,7 @@ export function OrchCenterPanel({
                     <textarea
                       className="orch-textarea"
                       placeholder="输入新的核心需求说明"
+                      disabled={busy}
                       value={coreChangeNote}
                       onChange={(e) => setCoreChangeNote(e.target.value)}
                     />
@@ -395,7 +439,8 @@ export function OrchCenterPanel({
                         className="orch-btn orch-btn-danger orch-btn-sm"
                         disabled={busy || !coreChangeNote.trim()}
                         onClick={async () => {
-                          await onCoreChange(requirement.id, coreChangeNote.trim());
+                          if (!await onCoreChange(requirement.id, coreChangeNote.trim())) return;
+                          setTab("discussion");
                           setCoreChangeNote("");
                           setShowCoreChange(false);
                         }}
@@ -463,7 +508,7 @@ export function OrchCenterPanel({
                           type="button"
                           className="orch-btn orch-btn-primary"
                           disabled={busy}
-                          onClick={() => void onApprovePlan(requirement.id, activePlan.version)}
+                          onClick={async () => { if (await onApprovePlan(requirement.id, activePlan.version)) setTab("tasks"); }}
                         >
                           <Check size={13} /> 批准计划并实施
                         </button>
@@ -476,38 +521,42 @@ export function OrchCenterPanel({
                     </section>
                   )}
 
-                  <section className={hasOpenGate ? "orch-card" : "orch-hero-card"}>
+                  {!closed && <section className={hasOpenGate ? "orch-card" : "orch-hero-card"}>
                     <textarea
                       className="orch-composer-textarea"
                       placeholder="向负责人下达指令或补充需求..."
+                      disabled={busy}
                       value={directive}
                       onChange={(e) => setDirective(e.target.value)}
                       onKeyDown={(e) => {
-                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                        if (!e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey) && e.key === "Enter") {
                           e.preventDefault();
                           void handleSendDirective();
                         }
                       }}
                     />
                     <div className="orch-composer-footer">
-                      <button
+                      {hasOpenGate ? <span className="orch-muted">等待你的决定</span> : <button
                         type="button"
-                        className="orch-btn"
-                        disabled={busy || snapshot.awaitingManualResume}
-                        onClick={() => void onRunLeadTurn(requirement.id, directive.trim() || undefined)}
+                        className={directive.trim() ? "orch-btn" : "orch-btn orch-btn-primary"}
+                        disabled={busy || snapshot.awaitingManualResume || requirement.circuitBreaker.tripped || requirement.state === "SHELVED" || (requirement.state === "QUEUED" && !requirement.preResearchOnly)}
+                        onClick={async () => {
+                          if (await onRunLeadTurn(requirement.id, directive.trim() || undefined)) setDirective("");
+                        }}
                       >
                         <Play size={13} /> 推进当前阶段
-                      </button>
+                      </button>}
                       <button
                         type="button"
-                        className="orch-btn orch-btn-primary"
+                        className={directive.trim() ? "orch-btn orch-btn-primary" : "orch-btn"}
+                        title="发送指令 (Ctrl+Enter)"
                         disabled={busy || !directive.trim()}
                         onClick={() => void handleSendDirective()}
                       >
                         <Send size={13} /> 发送
                       </button>
                     </div>
-                  </section>
+                  </section>}
 
                   {reqDiscussions.length === 0 ? (
                     <div className="orch-empty-quiet">暂无讨论记录</div>
@@ -572,7 +621,7 @@ export function OrchCenterPanel({
                       <button
                         type="button"
                         className="orch-btn orch-btn-primary"
-                        disabled={busy || !activePlan || activePlan.status !== "approved" || snapshot.awaitingManualResume}
+                        disabled={closed || busy || !activePlan || activePlan.status !== "approved" || snapshot.awaitingManualResume}
                         onClick={() => void onDispatchTasks(requirement.id)}
                       >
                         <Play size={13} /> 派发就绪任务
@@ -717,6 +766,7 @@ export function OrchCenterPanel({
                         <input
                           className="orch-input orch-flex-1"
                           placeholder="提出修改意见，打回原范围返工..."
+                          disabled={busy}
                           value={reworkNote}
                           onChange={(e) => setReworkNote(e.target.value)}
                         />
@@ -725,7 +775,8 @@ export function OrchCenterPanel({
                           className="orch-btn"
                           disabled={busy || !reworkNote.trim()}
                           onClick={async () => {
-                            await onRework(requirement.id, reworkNote.trim());
+                            if (!await onRework(requirement.id, reworkNote.trim())) return;
+                            setTab("tasks");
                             setReworkNote("");
                           }}
                         >
@@ -758,7 +809,7 @@ export function OrchCenterPanel({
                         <button
                           type="button"
                           className="orch-btn"
-                          disabled={busy || !requirement.candidate}
+                          disabled={closed || busy || !requirement.candidate}
                           onClick={() => void onRunVerification(requirement.id, "E1")}
                         >
                           运行 E1
@@ -766,7 +817,7 @@ export function OrchCenterPanel({
                         <button
                           type="button"
                           className="orch-btn"
-                          disabled={busy || !requirement.candidate}
+                          disabled={closed || busy || !requirement.candidate}
                           onClick={() => void onRunVerification(requirement.id, "E2", verifyScene, false)}
                         >
                           运行 E2
@@ -774,7 +825,7 @@ export function OrchCenterPanel({
                         <button
                           type="button"
                           className="orch-btn"
-                          disabled={busy || !requirement.candidate}
+                          disabled={closed || busy || !requirement.candidate}
                           onClick={() => void onRunVerification(requirement.id, "E3", verifyScene, requireVideo)}
                         >
                           运行 E3
@@ -785,7 +836,7 @@ export function OrchCenterPanel({
                         className={`orch-btn ${
                           requirement.state === "AWAITING_USER_CONFIRMATION" ? "" : "orch-btn-primary"
                         }`}
-                        disabled={busy || !requirement.candidate || requirement.state === "AWAITING_USER_CONFIRMATION"}
+                        disabled={closed || busy || !requirement.candidate || requirement.state === "AWAITING_USER_CONFIRMATION"}
                         onClick={() => void onDeliver(requirement.id, `交付：${requirement.title}`)}
                       >
                         <GitMerge size={13} /> 合并并交付
@@ -861,12 +912,12 @@ export function OrchCenterPanel({
                   <div className="orch-card">
                     <div className="orch-row-between">
                       <span className="orch-pane-title">因果轨迹</span>
-                      <span className="orch-muted orch-mono">{snapshot.recentEvents.length} 条</span>
+                      <span className="orch-muted orch-mono">{events.length} 条</span>
                     </div>
-                    {snapshot.recentEvents.length === 0 ? (
-                      <div className="orch-empty">暂无事件记录。</div>
+                    {events.length === 0 ? (
+                      <div className="orch-empty">当前快照中没有此需求的事件。</div>
                     ) : (
-                      snapshot.recentEvents
+                      events
                         .slice()
                         .reverse()
                         .map((ev) => (

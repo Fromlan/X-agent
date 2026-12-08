@@ -23,16 +23,124 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr) 328px;
+  --queue-width: clamp(236px, 19vw, 268px);
+  --inspector-width: clamp(300px, 23vw, 328px);
+  grid-template-columns: var(--queue-width) minmax(0, 1fr) var(--inspector-width);
   background: var(--bg-app);
   color: var(--text-primary);
   overflow: hidden;
 }
 
-@media (max-width: 1120px) {
-  .orch-shell {
-    grid-template-columns: 236px minmax(0, 1fr) 284px;
-  }
+.orch-shell[data-left="false"] { --queue-width: 0px; }
+.orch-shell[data-right="false"] { --inspector-width: 0px; }
+.orch-shell[data-left="false"] .orch-sidebar,
+.orch-shell[data-right="false"] .orch-right { display: none; }
+
+.orch-center {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.orch-center > .orch-pane-header {
+  gap: 6px;
+  padding: 0 12px;
+}
+
+.orch-queue-tools {
+  display: grid;
+  gap: 12px;
+  padding: 14px 14px 0;
+}
+
+.orch-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  height: 34px;
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  background: var(--bg-header);
+}
+
+.orch-search:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.orch-shell .orch-search input,
+.orch-shell input.orch-draft-title {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 0;
+  box-shadow: none;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+
+.orch-shell input.orch-draft-title {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.6;
+  border-radius: 0;
+}
+
+.orch-create {
+  margin: clamp(16px, 12vh, 140px) auto 0;
+  width: min(100%, 660px);
+}
+
+.orch-shell .orch-create textarea.orch-composer-textarea {
+  min-height: clamp(100px, 18vh, 240px);
+  resize: vertical;
+}
+
+.orch-create kbd {
+  font: 11px var(--font-sans);
+  color: var(--text-muted);
+}
+
+.orch-composer-footer { flex-wrap: wrap; }
+.orch-create .orch-composer-footer > .orch-row { margin-left: auto; }
+.orch-center .orch-rail-node {
+  font-family: inherit;
+  border: 0;
+  background: transparent;
+  min-height: 26px;
+  transition: background-color var(--motion-control);
+}
+.orch-center .orch-rail-node:hover { background: var(--bg-list-hover); }
+.orch-center .orch-rail-node.current { background: var(--bg-list-selected); }
+.orch-center .orch-rail-sep { flex: 1; max-width: 28px; min-width: 3px; }
+.orch-center .orch-req-header { gap: 10px; }
+.orch-center .orch-req-heading { font-size: 20px; }
+.orch-center .orch-option-card { padding: 16px; gap: 8px; }
+.orch-center .orch-option-card .orch-label-strong { font-size: 14px; }
+.orch-center .orch-option-card .orch-muted { font-size: 13px; line-height: 1.65; }
+.orch-right .orch-member-card {
+  border-radius: 0;
+  border-bottom: 1px solid var(--orch-hairline);
+  background: transparent;
+  padding: 8px 4px 14px;
+}
+.orch-right .orch-member-card:last-child { border-bottom: none; }
+.orch-right .orch-scroll { overflow-wrap: anywhere; }
+
+@container (max-width: 595px) {
+  .orch-center .orch-center-scroll { padding: 16px; }
+  .orch-center .orch-rail { gap: 2px; }
+  .orch-center .orch-rail-node { padding-inline: 4px; }
+  .orch-create kbd, .orch-tab svg { display: none; }
+  .orch-tabs .orch-tab { padding-inline: 8px; }
+  .orch-center .orch-banner { flex-wrap: wrap; }
+}
+
+@container (max-width: 440px) {
+  .orch-center > .orch-pane-header { padding-inline: 4px; gap: 2px; }
+  .orch-tabs .orch-tab { padding-inline: 5px; }
+  .orch-rail-sep, .orch-rail-node svg, .orch-center > .orch-pane-header .orch-muted { display: none; }
 }
 
 .orch-pane {
@@ -43,16 +151,19 @@
 }
 
 .orch-sidebar {
+  grid-column: 1;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--orch-hairline);
 }
 
 .orch-center {
+  grid-column: 2;
   position: relative;
   background: var(--bg-main);
 }
 
 .orch-right {
+  grid-column: 3;
   background: var(--bg-sidebar);
   border-left: 1px solid var(--orch-hairline);
 }
@@ -288,7 +399,9 @@
   right: 24px;
   bottom: 20px;
   z-index: 12;
-  max-width: 420px;
+  max-width: min(420px, calc(100% - 48px));
+  max-height: 40%;
+  overflow: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1101,7 +1214,8 @@
 }
 
 .orch-empty-state {
-  padding: 56px 24px;
+  padding: 24px;
+  min-height: 65vh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1111,8 +1225,8 @@
 }
 
 .orch-empty-icon {
-  width: 40px;
-  height: 40px;
+  width: 52px;
+  height: 52px;
   border-radius: var(--radius-pill);
   background: var(--bg-header);
   border: 1px solid var(--orch-hairline);
@@ -1123,13 +1237,15 @@
 }
 
 .orch-empty-title {
-  font-size: 14px;
+  margin: 10px 0 0;
+  font-size: 23px;
   font-weight: 500;
   color: var(--text-primary);
 }
 
 .orch-empty-hint {
-  font-size: 12.5px;
+  margin-bottom: 12px;
+  font-size: 14px;
   color: var(--text-muted);
   max-width: 340px;
   line-height: 1.55;

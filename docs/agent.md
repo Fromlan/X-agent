@@ -41,6 +41,19 @@
 
 文档修改在仓库根目录执行 `npm run doc:drift` 与 `npm run test:doc-drift`。
 
+### 协作工作台回归
+
+在 `apps/desktop` 中先执行 `npm run build`，再执行 `npm run test:e2e -- workbench-focus orchestration-2-0 diagnostics-layout`。Playwright 使用隔离的临时用户目录。
+
+| 测试入口 | 核对内容 |
+|---|---|
+| `e2e/workbench-focus.spec.ts` | 900 × 600 窗口、侧栏切换、中文输入法、草稿隔离和提交失败。用 3,600 条合成归档记录验证首批 30 条、展开至 60 条、搜索末条并打开。 |
+| `e2e/orchestration-2-0.spec.ts` | 离线模拟团队从建需求到确认交付、归档、文档检索与重载。 |
+| `e2e/diagnostics-layout.spec.ts` | Windows 三档缩放下的设置与诊断入口、窗口遮挡和异常恢复。 |
+| `electron/orchestration/orchestrator-e2e-invariants.test.ts` | Vitest 验证活动需求选择、快照读取次数和调度约束。运行 `npm run test:unit -- orchestrator-e2e-invariants`。 |
+
+队列测试统计渲染行数，快照测试统计存储调用次数。实际响应时间、外部模型耗时和交付效率需单独测量。
+
 ### 真实模型验证
 
 以下两项会请求实际模型并产生用量，默认使用 Pi 可用列表中的第一个模型。可通过 `X_AGENT_SMOKE_MODEL` 指定 `provider/model`。一次性使用 DeepSeek 时可由凭据管理工具注入进程环境变量 `X_AGENT_SMOKE_DEEPSEEK_KEY`，仅用于官方 API，不读取自定义模型地址，不覆盖本机认证。不要把密钥写进脚本或命令历史。

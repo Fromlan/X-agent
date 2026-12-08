@@ -111,6 +111,11 @@ export type OrchestrationRuntimeOptions = {
 
 export type SnapshotListener = (snapshot: OrchestrationSnapshot) => void;
 
+/** Only one requirement occupies the delivery queue, including while waiting for a decision. */
+function occupiesQueue(r: RequirementRecord): boolean {
+  return r.state !== "QUEUED" && r.state !== "ARCHIVED" && r.state !== "ABORTED" && r.state !== "SHELVED";
+}
+
 const ACTIVE_EXECUTION_STATES: ReadonlySet<RequirementState> = new Set([
   "RESEARCH_DISCUSSING",
   "IMPLEMENTING",
@@ -468,9 +473,7 @@ export class OrchestrationRuntime {
 
     const existing = this.store.listRequirements(targetProject);
     const maxOrder = existing.reduce((m, r) => Math.max(m, r.queueOrder), 0);
-    const hasActive = existing.some(
-      (r) => r.state !== "QUEUED" && r.state !== "ARCHIVED" && r.state !== "ABORTED" && r.state !== "SHELVED",
-    );
+    const hasActive = existing.some(occupiesQueue);
 
     const now = new Date().toISOString();
     const initialState: RequirementState = hasActive ? "QUEUED" : "RESEARCH_DISCUSSING";
@@ -2066,9 +2069,9 @@ export class OrchestrationRuntime {
     const reqs = this.projectPath
       ? this.store.listRequirements(this.projectPath)
       : this.store.listRequirements();
-    const active = this.getActiveRequirement(this.projectPath ?? undefined);
+    const active = reqs.find(occupiesQueue);
     const team = this.projectPath ? this.store.getTeamConfig(this.projectPath) : null;
-    this.syncMemberStatuses();
+    this.syncMemberStatuses(team);
 
     return {
       projectPath: this.projectPath,
@@ -2108,15 +2111,7 @@ export class OrchestrationRuntime {
 
   private getActiveRequirement(projectPath?: string): RequirementRecord | null {
     const list = this.store.listRequirements(projectPath ?? this.projectPath ?? undefined);
-    return (
-      list.find(
-        (r) =>
-          r.state !== "QUEUED" &&
-          r.state !== "ARCHIVED" &&
-          r.state !== "ABORTED" &&
-          r.state !== "SHELVED",
-      ) ?? null
-    );
+    return list.find(occupiesQueue) ?? null;
   }
 
   private getActiveApprovedPlan(req: RequirementRecord): PlanVersion | undefined {
@@ -2864,8 +2859,8 @@ export class OrchestrationRuntime {
     this.store.clearInflightProcess(attemptId);
   }
 
-  private syncMemberStatuses(): void {
-    const team = this.projectPath ? this.store.getTeamConfig(this.projectPath) : null;
+  /** Reuse the configuration already read when assembling a snapshot. */
+  private syncMemberStatuses(team = this.projectPath ? this.store.getTeamConfig(this.projectPath) : null): void {
     if (!team) return;
     const activeIds = new Set(team.roles.map((r) => r.id));
     for (const key of Array.from(this.memberStates.keys())) {

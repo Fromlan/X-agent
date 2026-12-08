@@ -2,7 +2,7 @@
  * Comprehensive P1/P2/P3 invariant test suite covering every checklist item in
  * docs/x-agent-2-production.md §6 (Opening Acceptance Checklist).
  */
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -68,6 +68,22 @@ function makeWorkspaceFixture(): {
 }
 
 describe("X-agent 2.0 P1/P2/P3 End-to-End Invariants", () => {
+  it("loads the queue and team once per snapshot while preserving the active selection", async () => {
+    const fx = makeWorkspaceFixture();
+    const rt = new OrchestrationRuntime({ dataRoot: fx.dataRoot, workspaceRoot: fx.wsRoot, checkpointRoot: fx.ckptRoot });
+    runtimes.push(rt);
+    await rt.boot({ projectPath: fx.projectDir });
+    const active = rt.enqueueRequirement({ title: "First", description: "Active" }).requirement!;
+    rt.enqueueRequirement({ title: "Second", description: "Queued" });
+    const queue = vi.spyOn(rt.store, "listRequirements");
+    const team = vi.spyOn(rt.store, "getTeamConfig");
+    const snapshot = rt.getSnapshot();
+    expect(snapshot.activeRequirementId).toBe(active.id);
+    expect(snapshot.requirements).toHaveLength(2);
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(team).toHaveBeenCalledTimes(1);
+  });
+
   it("serves decoupled godot-docs-4-7 knowledge via built-in MCP with scoped attempt tokens", async () => {
     const docs = new GodotDocsService();
     expect(docs.isAvailable()).toBe(true);

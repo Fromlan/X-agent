@@ -50,6 +50,7 @@ export default function App() {
       {error && <div role="alert">{error}<button onClick={() => setError("")}>关闭</button></div>}
       {workbench.snapshot ? (
         <OrchestrationWorkbench
+          key={workbench.snapshot.projectPath ?? ""}
           snapshot={workbench.snapshot}
           busy={workbench.busy}
           notice={workbench.notice}
