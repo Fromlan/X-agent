@@ -68,6 +68,10 @@ const ENDPOINT_TOKEN_RE = /^[0-9a-f]{32}$/i;
 /** 桥接仅监听回环地址，endpoint 中的 host 也必须是回环。 */
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
+/** Bound incomplete handshakes without limiting authenticated scene and export results. */
+const MAX_HANDSHAKE_CHARS = 128 * 1024;
+const HANDSHAKE_IDLE_MS = 15_000;
+
 /** 规范化项目 cwd：绝对路径 + 大小写归一（Windows NTFS）。 */
 export function normalizeProjectCwd(cwd: string): string {
   const absolute = resolve(cwd);
@@ -186,8 +190,6 @@ export class GodotRpcBridge {
       clientId: string;
       /** 诊断：请求方法（超时日志定位用）。 */
       method: string;
-      /** 1.4 abort 监听器移除 cleanup；正常 settle 时调，避免 listener leak。 */
-      removeAbortListener?: () => void;
     }
   >();
   private buffers = new WeakMap<Socket, string>();
@@ -255,10 +257,10 @@ export class GodotRpcBridge {
     }
     // C1: 只允许选中已鉴权客户端，避免把请求静默发往未完成握手的连接。
     const client = this.clients.get(clientId);
-    if (!client || !client.authenticated) return false;
+    if (!client || !client.authenticated || client.socket.destroyed) return false;
     // C11: 切换目标必须与当前会话 cwd 项目匹配（否则 renderer 可把请求
     // 改道到任意其它项目）。未匹配 → 拒绝并保留原 active，避免误判。
-    if (this.currentCwd && !projectPathMatchesCwd(client.projectPath, this.currentCwd)) {
+    if (!this.matchesWorkspace(client)) {
       this.lastWarning = `选中客户端 ${clientId} 所属项目与当前会话项目不一致，已拒绝`;
       this.emitStatus();
       return false;
@@ -278,20 +280,13 @@ export class GodotRpcBridge {
     const normalized = cwd ? normalizeProjectCwd(cwd) : null;
     if (normalized === this.currentCwd) return;
     this.currentCwd = normalized;
-    // 若当前 active 客户端不再匹配新 cwd，重置为首个已匹配客户端；
-    // 没有匹配项则清空。
-    if (this.currentCwd) {
-      const active = this.activeClientId
-        ? this.clients.get(this.activeClientId)
-        : null;
-      if (!active || !projectPathMatchesCwd(active.projectPath, this.currentCwd)) {
-        const first = [...this.clients.values()].find((c) =>
-          c.authenticated && projectPathMatchesCwd(c.projectPath, this.currentCwd!),
-        );
-        this.activeClientId = first?.id ?? null;
-      }
-    }
+    if (this.currentCwd) this.activeClientId = this.resolveClient().client?.id ?? null;
     this.emitStatus();
+  }
+
+  /** Use one workspace boundary for both visible selection and actual routing. */
+  private matchesWorkspace(client: ClientState): boolean {
+    return !this.currentCwd || projectPathMatchesCwd(client.projectPath, this.currentCwd);
   }
 
   /** 内部用：当前绑定的 cwd（已规范化）。null 表示未绑定。 */
@@ -341,12 +336,12 @@ export class GodotRpcBridge {
   private removeClient(socket: Socket): void {
     const id = this.socketToId.get(socket);
     if (!id) return;
-    this.clients.delete(id);
+    const client = this.clients.get(id);
     this.socketToId.delete(socket);
+    if (!client) return;
+    this.clients.delete(id);
     if (this.activeClientId === id) {
-      // C1: 断连后只指向已鉴权客户端，避免请求发往未完成握手的连接。
-      const firstAuthed = [...this.clients.values()].find((c) => c.authenticated);
-      this.activeClientId = firstAuthed?.id ?? null;
+      this.activeClientId = this.resolveClient().client?.id ?? null;
     }
     // C4: 该客户端的在途请求立即 reject（如导出中编辑器退出，不再悬挂满超时）。
     for (const [reqId, entry] of this.pending) {
@@ -359,7 +354,7 @@ export class GodotRpcBridge {
         error: "Godot editor disconnected",
       });
     }
-    this.lastEvent = { type: "disconnected", clientId: id };
+    if (client.authenticated) this.lastEvent = { type: "disconnected", clientId: id };
     this.emitStatus();
   }
 
@@ -380,6 +375,7 @@ export class GodotRpcBridge {
       this.buffers.set(socket, "");
       this.emitStatus();
       socket.setEncoding("utf8");
+      socket.setTimeout(HANDSHAKE_IDLE_MS, () => socket.destroy());
       socket.on("data", (chunk) => this.onData(socket, String(chunk)));
       socket.on("close", () => this.removeClient(socket));
       socket.on("error", () => this.removeClient(socket));
@@ -526,6 +522,7 @@ export class GodotRpcBridge {
     for (const client of this.clients.values()) client.socket.destroy();
     this.clients.clear();
     this.activeClientId = null;
+    this.lastEvent = undefined;
     this.authToken = "";
     this.lastError = undefined;
     this.lastWarning = undefined;
@@ -560,99 +557,131 @@ export class GodotRpcBridge {
     this.emitStatus();
   }
 
+  /** Read JSON lines, bounding pending input from sockets that have not authenticated. */
   private onData(socket: Socket, chunk: string): void {
+    const id = this.socketToId.get(socket);
+    const client = id && this.clients.get(id);
+    if (!client || socket.destroyed) return;
     const prev = this.buffers.get(socket) ?? "";
     const combined = prev + chunk;
     const parts = combined.split("\n");
     this.buffers.set(socket, parts.pop() ?? "");
     for (const line of parts) {
+      if (!client.authenticated && line.length > MAX_HANDSHAKE_CHARS) {
+        socket.destroy();
+        return;
+      }
       const trimmed = line.trim();
       if (!trimmed) continue;
-      this.onMessage(socket, trimmed);
+      this.onMessage(client, trimmed);
+      if (socket.destroyed) return;
+    }
+    if (!client.authenticated && (this.buffers.get(socket)?.length ?? 0) > MAX_HANDSHAKE_CHARS) {
+      socket.destroy();
     }
   }
 
-  private onMessage(socket: Socket, raw: string): void {
-    try {
-      const msg = JSON.parse(raw) as GodotRpcResponse | GodotRpcEvent | { type?: string };
-      if ("id" in msg && typeof (msg as GodotRpcResponse).id === "string") {
-        const response = msg as GodotRpcResponse;
-        const pending = this.pending.get(response.id);
-        if (pending) {
-          clearTimeout(pending.timer);
-          pending.removeAbortListener?.();
-          this.pending.delete(response.id);
-          dbgLog("godot-rpc", "response matched", {
-            id: response.id,
-            method: pending.method,
-            ok: response.ok,
-            bytes: raw.length,
-          });
-          pending.resolve(response);
-        } else {
-          // 关键诊断：插件回了响应但 id 未在 pending —— 超时的另一形态。
-          dbgLog("godot-rpc", "unmatched response", {
-            id: response.id,
-            ok: response.ok,
-            bytes: raw.length,
-            raw: raw.slice(0, 200),
-          });
-        }
-        return;
-      }
-      if ("type" in msg && typeof msg.type === "string") {
-        const clientId = this.socketToId.get(socket);
-        const event = { ...(msg as GodotRpcEvent), ...(clientId ? { clientId } : {}) };
-        if (event.type === "editor_ready" && clientId) {
-          const state = this.clients.get(clientId);
-          if (!state) return;
-          const token =
-            typeof (msg as { token?: unknown }).token === "string"
-              ? (msg as { token: string }).token
-              : "";
-          const addonVersionRaw = (msg as { addonVersion?: unknown }).addonVersion;
-          const addonVersion =
-            typeof addonVersionRaw === "string" && addonVersionRaw.length > 0
-              ? addonVersionRaw
-              : undefined;
+  /** Authenticate once per socket and expose only public editor metadata to IPC. */
+  private acceptHandshake(state: ClientState, msg: Record<string, unknown>): void {
+    const { socket } = state;
+    const token = typeof msg.token === "string" ? msg.token : "";
+    const addonVersion = typeof msg.addonVersion === "string" && msg.addonVersion
+      ? msg.addonVersion
+      : undefined;
 
-          // 异常路径：桥接没签发过 token（理论上 start 一定会给）。
-          if (!this.authToken) {
-            this.lastWarning = "Godot RPC 握手失败：桥接未签发 token（异常路径）";
-            socket.destroy();
-            return;
-          }
-          if (!token) {
-            // 0.2.0 之前的老插件没有 token 字段 → 提示用户覆盖安装。
-            this.handshakeFailures += 1;
-            this.lastHandshakeFailure = "missing_token";
-            this.lastWarning =
-              "Godot RPC 握手失败：缺少 token（请在 Godot 中点击「安装/更新 RPC 插件」覆盖后再启动编辑器）";
-            socket.destroy();
-            return;
-          }
-          if (token !== this.authToken) {
-            this.handshakeFailures += 1;
-            this.lastHandshakeFailure = "bad_token";
-            this.lastWarning = addonVersion
-              ? `Godot RPC 握手失败：token 不匹配（插件 v${addonVersion}）。请重新安装 RPC 插件并重启 Godot。`
-              : "Godot RPC 握手失败：token 不匹配（请重新安装 RPC 插件并重启 Godot）";
-            socket.destroy();
-            return;
-          }
-          state.authenticated = true;
-          state.addonVersion = addonVersion;
-          state.projectPath = event.projectPath;
-          state.godotVersion = event.godotVersion;
-          this.lastAddonVersion = addonVersion;
-          if (!this.activeClientId) this.activeClientId = clientId;
-        }
-        this.lastEvent = event;
-        this.emitStatus();
-      }
-    } catch {
-      // ignore malformed
+    // 异常路径：桥接没签发过 token（理论上 start 一定会给）。
+    if (!this.authToken) {
+      this.lastWarning = "Godot RPC 握手失败：桥接未签发 token（异常路径）";
+      socket.destroy();
+      return;
     }
+    if (!token) {
+      // 0.2.0 之前的老插件没有 token 字段 → 提示用户覆盖安装。
+      this.handshakeFailures += 1;
+      this.lastHandshakeFailure = "missing_token";
+      this.lastWarning =
+        "Godot RPC 握手失败：缺少 token（请在 Godot 中点击「安装/更新 RPC 插件」覆盖后再启动编辑器）";
+      socket.destroy();
+      return;
+    }
+    if (token !== this.authToken) {
+      this.handshakeFailures += 1;
+      this.lastHandshakeFailure = "bad_token";
+      this.lastWarning = addonVersion
+        ? `Godot RPC 握手失败：token 不匹配（插件 v${addonVersion}）。请重新安装 RPC 插件并重启 Godot。`
+        : "Godot RPC 握手失败：token 不匹配（请重新安装 RPC 插件并重启 Godot）";
+      socket.destroy();
+      return;
+    }
+    if (typeof msg.projectPath !== "string" || !msg.projectPath.trim() ||
+        typeof msg.godotVersion !== "string") {
+      socket.destroy();
+      return;
+    }
+    socket.setTimeout(0);
+    state.authenticated = true;
+    state.addonVersion = addonVersion;
+    state.projectPath = msg.projectPath;
+    state.godotVersion = msg.godotVersion;
+    this.lastAddonVersion = addonVersion;
+    if (!this.activeClientId && this.matchesWorkspace(state)) this.activeClientId = state.id;
+    this.lastEvent = {
+      type: "editor_ready",
+      clientId: state.id,
+      godotVersion: state.godotVersion,
+      projectPath: state.projectPath,
+      addonVersion,
+    };
+    this.emitStatus();
+  }
+
+  /** Only the authenticated recipient may settle a request. Routing metadata belongs to the bridge. */
+  private acceptResponse(clientId: string, id: string, msg: Record<string, unknown>, bytes: number): void {
+    const pending = this.pending.get(id);
+    if (!pending || pending.clientId !== clientId) {
+      dbgLog("godot-rpc", "unmatched response", { id, clientId, bytes });
+      return;
+    }
+    let response: GodotRpcResponse;
+    if (msg.ok === true && "result" in msg) {
+      response = { id, ok: true, result: msg.result };
+    } else if (msg.ok === false && typeof msg.error === "string") {
+      response = { id, ok: false, error: msg.error };
+    } else {
+      return;
+    }
+    clearTimeout(pending.timer);
+    this.pending.delete(id);
+    dbgLog("godot-rpc", "response matched", { id, method: pending.method, ok: response.ok, bytes });
+    pending.resolve(response);
+  }
+
+  /** Parse untrusted socket data before forwarding typed events or resolving a request. */
+  private onMessage(state: ClientState, raw: string): void {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
+    if (!state.authenticated) {
+      if (msg.type === "editor_ready") this.acceptHandshake(state, msg);
+      return;
+    }
+    const clientId = state.id;
+    if (typeof msg.id === "string") {
+      this.acceptResponse(clientId, msg.id, msg, raw.length);
+      return;
+    }
+    if (msg.type === "scene_changed" && typeof msg.path === "string") {
+      this.lastEvent = { type: msg.type, clientId, path: msg.path };
+    } else if (msg.type === "play_error" && typeof msg.severity === "string" && typeof msg.message === "string") {
+      this.lastEvent = { type: msg.type, clientId, severity: msg.severity, message: msg.message };
+    } else {
+      return;
+    }
+    this.emitStatus();
   }
 
   /**
@@ -676,14 +705,12 @@ export class GodotRpcBridge {
     }
     const explicit = options?.clientId ?? null;
     const preferred = explicit ?? this.activeClientId;
-    const matchesCwd = (c: ClientState): boolean =>
-      !this.currentCwd || projectPathMatchesCwd(c.projectPath, this.currentCwd);
 
-    if (preferred) {
+    if (preferred !== null) {
       const hit = this.clients.get(preferred);
       if (hit && !hit.socket.destroyed && hit.authenticated) {
-        if (!matchesCwd(hit)) {
-          if (explicit) {
+        if (!this.matchesWorkspace(hit)) {
+          if (explicit !== null) {
             return {
               client: null,
               reason: `选中的 Godot 客户端不属于当前会话项目（${this.currentCwd}）`,
@@ -693,13 +720,13 @@ export class GodotRpcBridge {
           return { client: hit };
         }
       }
-      if (explicit) {
+      if (explicit !== null) {
         // 显式选择的目标不可用 → 不静默改道，直接失败。
         return { client: null, reason: "Godot client not found or not authenticated" };
       }
     }
     for (const client of this.clients.values()) {
-      if (!client.socket.destroyed && client.authenticated && matchesCwd(client)) {
+      if (!client.socket.destroyed && client.authenticated && this.matchesWorkspace(client)) {
         return { client, routedTo: client.id };
       }
     }
@@ -739,6 +766,10 @@ export class GodotRpcBridge {
         clientId: client.id,
       });
       return { id: req.id, ok: false, error: "aborted" };
+    }
+    // A collision must never replace the original recipient or its cancellation handler.
+    if (this.pending.has(req.id)) {
+      return { id: req.id, ok: false, error: "duplicate Godot request id" };
     }
     const payload = `${JSON.stringify(req)}\n`;
     client.socket.write(payload);
@@ -789,7 +820,6 @@ export class GodotRpcBridge {
         timer,
         clientId: client.id,
         method: req.method,
-        removeAbortListener: () => fusedSignal.removeEventListener("abort", onAbort),
       });
     });
   }

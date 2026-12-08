@@ -37,7 +37,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
         '401 {"error":{"message":"Authentication Fails, Your api key: ****e560 is invalid"}}',
       );
     });
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     let caught: unknown;
     try {
@@ -62,7 +62,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
     const handler = vi.fn(async () => {
       throw new Error("fetch failed: ECONNREFUSED 127.0.0.1:443");
     });
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     let caught: unknown;
     try {
@@ -87,7 +87,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
 
   it("handler returning a Result (no throw) is NOT wrapped", async () => {
     const handler = vi.fn(async () => ({ ok: false, error: "消息过长" }));
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     const result = await (registered as (e: unknown) => Promise<unknown>)(
       trustedEvent,
@@ -105,7 +105,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
     configureIpcSenderGuard(() => fakeWin as never, null);
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     const crossEvent = {
       sender: { id: 999 },
@@ -133,7 +133,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
     const handler = vi.fn(async () => {
       throw new Error("401 Authentication Fails");
     });
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     let caught: unknown;
     try {
@@ -198,7 +198,7 @@ describe("handler throw translation (issue #65 follow-up, 阶段 3)", () => {
     const handler = vi.fn(async () => {
       throw new Error("401 Authentication Fails");
     });
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     let caughtMain: unknown;
     try {

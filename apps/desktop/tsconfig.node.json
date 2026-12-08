@@ -23,6 +23,7 @@
   },
   "include": [
     "electron.vite.config.ts",
+    "scripts/lint-project.ts",
     "electron/**/*",
     "shared/**/*"
   ],

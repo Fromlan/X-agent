@@ -197,7 +197,6 @@ export const DEFAULT_PREFS: ClientPrefs = {
   lastSessionPath: null,
   // 默认供应商/模型留空:首次启动会按"已配置的 Pi 认证"或用户在"设置 → 供应商"中的选择
   // 决定,避免给铏氭瀯的"deepseek-v4-flash"赋予铏氬亣合法身份。已存在的 prefs 文件保留旧值,
-  // 迁移由 SessionHost.createSession 的 fallback 闸通 + 自动重写。
   provider: null,
   model: null,
   thinkingLevel: "high",

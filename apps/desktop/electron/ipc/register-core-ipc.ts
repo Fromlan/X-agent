@@ -1,25 +1,13 @@
-/**
- * Core / lifecycle / 启动期 IPC (主题 E #62 拆分, 2026-09-08).
- *
- * - openProject: 弹文件夹对话框 → host.openProject
- * - appReady: renderer 确认已就绪, 触发 revealMain
- * - openExternalUrl / openPiLogin: 跳转 / Pi 登录引导
- * - getStartupReport / getPrefsRecoveryNotice: 启动期失败摘要 + prefs
- *   损坏备份提示
- */
+/** Register desktop lifecycle and privacy-preserving diagnostics. */
 import { app, dialog, type IpcMain } from "electron";
 import { configureDiagnosticState, diagnosticSnapshot, normalizeRendererFailure, recordDiagnostic } from "../boot/diagnostics";
 import { writeJsonAtomic } from "../agent/lib/atomic-write";
-import type { SessionHost } from "../agent/session-host";
-import { openPiLogin } from "../agent/pi-cli";
 import type { PrefsRecoveryNotice } from "../agent/prefs";
 import type { StartupIssue } from "../boot/startup-issues";
-import { coerceSessionType } from "../../shared/session-type";
 import { IPC_CHANNELS } from "../../shared/ipc-channels";
 import { handle } from "./register-ipc";
 
 export type CoreIpcDeps = {
-  sessionHost: SessionHost;
   openExternalHttpUrl: (
     url: string,
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -28,16 +16,16 @@ export type CoreIpcDeps = {
   consumePrefsRecoveryNotice: () => PrefsRecoveryNotice | null;
   /** Consume & clear pending startup issues (queue semantics). */
   consumeStartupIssues: () => StartupIssue[];
+  hasProject: () => boolean;
+  isRunning: () => boolean;
   getGodotClientCount: () => number;
 };
 
 export function registerCoreIpc(ipcMain: IpcMain, deps: CoreIpcDeps): void {
-  const { sessionHost: host } = deps;
   /** Produce privacy-minimized support metadata without including cwd or transcript text. */
   const state = () => {
-    const status = host.getStatus();
-    return { status: status.status, mode: host.getSessionMode().mode,
-      sessionActive: !!status.cwd, godotClients: deps.getGodotClientCount() };
+    return { status: deps.isRunning() ? "running" : "idle", mode: "collaboration",
+      sessionActive: deps.hasProject(), godotClients: deps.getGodotClientCount() };
   };
   configureDiagnosticState(state, app.getVersion());
   const snapshot = () => diagnosticSnapshot(app.getVersion(), state());
@@ -46,14 +34,13 @@ export function registerCoreIpc(ipcMain: IpcMain, deps: CoreIpcDeps): void {
     const failure = normalizeRendererFailure(value);
     recordDiagnostic(failure.kind === "rejection" ? "renderer-rejection" : "renderer-error", failure.reason);
     if (failure.kind === "rejection" && (failure.reason === "network" || failure.reason === "aborted")) {
-      host.reportRequestFailure(failure.reason);
       return { ok: true as const };
     }
     if (!rendererRecovering) {
       rendererRecovering = true;
       try { await (await import("../app-runtime")).stopTurnForRecovery(); }
       catch { recordDiagnostic("main-rejection", "unknown"); }
-      void dialog.showMessageBox({ type: "error", title: "界面发生未处理异常", message: "已停止当前回合。请重新启动以恢复已保存的会话。诊断只保存错误类型，不包含异常正文。", buttons: ["重新启动", "退出"], defaultId: 0, cancelId: 1 }).then((choice) => {
+      void dialog.showMessageBox({ type: "error", title: "界面发生未处理异常", message: "请重新启动以恢复协作工作台。诊断只保存错误类型，不包含异常正文。", buttons: ["重新启动", "退出"], defaultId: 0, cancelId: 1 }).then((choice) => {
         if (choice.response === 0) app.relaunch();
         app.quit();
       }).catch(() => app.exit(1));
@@ -70,38 +57,6 @@ export function registerCoreIpc(ipcMain: IpcMain, deps: CoreIpcDeps): void {
     return { ok: true, path: result.filePath, snapshot: report };
   });
 
-  handle(
-    ipcMain,
-    IPC_CHANNELS.openProject,
-    async (_e, path?: string, mode?: "continue" | "new", sessionType?: unknown) => {
-      let projectPath =
-        typeof path === "string" && path.trim() ? path.trim() : undefined;
-      if (!projectPath) {
-        const result = await dialog.showOpenDialog({
-          title: "打开项目文件夹",
-          properties: ["openDirectory"],
-        });
-        if (result.canceled || result.filePaths.length === 0) {
-          return {
-            ok: false,
-            cwd: "",
-            sessionId: "",
-            model: null,
-            thinkingLevel: "off" as const,
-            sessionType: "code" as const,
-            error: "已取消",
-          };
-        }
-        projectPath = result.filePaths[0];
-      }
-      return host.openProject(
-        projectPath,
-        mode === "new" ? "new" : "continue",
-        coerceSessionType(sessionType),
-      );
-    },
-  );
-
   handle(ipcMain, IPC_CHANNELS.appReady, async () => {
     deps.revealMainWindow();
     return { ok: true as const };
@@ -111,7 +66,6 @@ export function registerCoreIpc(ipcMain: IpcMain, deps: CoreIpcDeps): void {
     deps.openExternalHttpUrl(typeof url === "string" ? url : ""),
   );
 
-  handle(ipcMain, IPC_CHANNELS.openPiLogin, async () => openPiLogin());
 
   handle(ipcMain, IPC_CHANNELS.getPrefsRecoveryNotice, async () =>
     deps.consumePrefsRecoveryNotice(),

@@ -4,7 +4,7 @@
  * 工具注册表的 source-of-truth 与 derive 拆到 ./../tools/*:
  *   - ./../tools/available.ts — AVAILABLE_TOOLS / BuiltinToolName
  *   - ./../tools/godot.ts    — GODOT_TOOLS / GodotToolName
- *   - ./../tools/derived.ts  — ALL_TOGGLEABLE_TOOLS / SESSION_TOOL_REGISTRY
+ *   - ./../tools/derived.ts  — ALL_TOGGLEABLE_TOOLS
  *                             (用 deriveToolList 在 load-time 去重)
  *
  * 这里只做 barrel re-export. 老的 import 路径
@@ -20,6 +20,5 @@ export {
 } from "../tools/godot";
 export {
   ALL_TOGGLEABLE_TOOLS,
-  SESSION_TOOL_REGISTRY,
 } from "../tools/derived";
 export { WEB_TOOLS, type WebToolName } from "../tools/web";

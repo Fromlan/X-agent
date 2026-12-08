@@ -6,7 +6,7 @@
  * 避免与开发者本机状态冲突。Godot 工具契约另有 `godot-tools.test.ts`，
  * 端点查找路径另有 `scripts/test-godot-addon-install.ts`。
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { createConnection, type Socket } from "node:net";
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -173,6 +173,7 @@ describe("GodotRpcBridge", () => {
 
     await authenticate(bridge, mock.socket);
     expect(bridge.getStatus().lastEvent?.type).toBe("editor_ready");
+    expect(JSON.stringify(bridge.getStatus())).not.toContain(bridge.getAuthToken());
 
     const ping = await bridge.request({ id: "p1", method: "ping" }, 2000);
     expect(ping.ok).toBe(true);
@@ -187,6 +188,81 @@ describe("GodotRpcBridge", () => {
     mock.close();
     await waitFor(() => bridge!.getStatus().clients === 0, "client cleared");
     expect(bridge.getStatus().lastEvent?.type).toBe("disconnected");
+  });
+
+  it("only accepts responses from the authenticated editor that received the request", async () => {
+    isolateEndpoint();
+    bridge = new GodotRpcBridge();
+    const { port } = await bridge.start(0);
+    const owner = await connectMockClient(port, () => {});
+    await authenticate(bridge, owner.socket);
+    const other = await connectMockClient(port, () => {});
+    const events: string[] = [];
+    bridge.onStatus(({ lastEvent }) => {
+      if (lastEvent?.type === "scene_changed") events.push(lastEvent.path);
+    });
+    const pending = bridge.request({ id: "ping-owner", method: "ping" }, 5000);
+    // Use the next handshake and scene event as TCP ordering barriers on the other socket.
+    other.socket.write('{"type":"scene_changed","path":"untrusted"}\n');
+    other.socket.write('{"id":"ping-owner","ok":true,"result":"anonymous"}\n');
+    await authenticate(bridge, other.socket, "D:/other");
+    other.socket.write('{"id":"ping-owner","ok":true,"result":"wrong editor"}\n');
+    other.socket.write('{"type":"scene_changed","path":"ready"}\n');
+    await waitFor(() => events.includes("ready"), "other editor sent its frames");
+    const otherId = bridge.listClients().find((c) => c.projectPath === "D:/other")!.id;
+    expect(await bridge.request({ id: "ping-owner", method: "ping" }, 500, { clientId: otherId }))
+      .toMatchObject({ ok: false, error: "duplicate Godot request id" });
+    owner.socket.write('{"id":"ping-owner","ok":"invalid"}\n');
+    owner.socket.write('{"id":"ping-owner","ok":true,"result":"owner","routedTo":"forged"}\n');
+    expect(await pending).toEqual({ id: "ping-owner", ok: true, result: "owner" });
+    expect(events).not.toContain("untrusted");
+    owner.close();
+    other.close();
+  });
+
+  it("isolates oversized and malformed handshakes from an existing editor", async () => {
+    isolateEndpoint();
+    bridge = new GodotRpcBridge();
+    const { port } = await bridge.start(0);
+    const owner = await connectMockClient(port, () => {});
+    await authenticate(bridge, owner.socket);
+    const ready = bridge.getStatus().lastEvent;
+    for (const frame of [
+      "x".repeat(256 * 1024),
+      JSON.stringify({ type: "editor_ready", token: bridge.getAuthToken(), projectPath: {}, godotVersion: "4" }) + "\n",
+    ]) {
+      const bad = await connectMockClient(port, () => {});
+      await waitFor(() => bridge!.getStatus().clients === 2, "new socket");
+      bad.socket.write(frame);
+      await waitFor(() => bridge!.getStatus().clients === 1, "discard invalid handshake");
+      expect(bridge.getStatus().lastEvent).toEqual(ready);
+      bad.close();
+    }
+    owner.close();
+  });
+
+  it("keeps the active editor in the workspace on connect, disconnect and reconnect", async () => {
+    isolateEndpoint();
+    bridge = new GodotRpcBridge();
+    bridge.setCurrentCwd("D:/proj");
+    const { port } = await bridge.start(0);
+    const other = await connectMockClient(port, () => {});
+    await authenticate(bridge, other.socket, "D:/other");
+    expect(bridge.getStatus().activeClientId).toBeNull();
+    const main = await connectMockClient(port, () => main.close());
+    await authenticate(bridge, main.socket);
+    const first = bridge.listClients().find((c) => c.projectPath === "D:/proj")!;
+    expect(bridge.getStatus().activeClientId).toBe(first.id);
+    const pending = bridge.request({ id: "disconnect", method: "ping" }, 5000);
+    expect(await pending).toMatchObject({ ok: false, error: "Godot editor disconnected" });
+    expect(bridge.getStatus().activeClientId).toBeNull();
+    const reconnected = await connectMockClient(port, () => {});
+    await authenticate(bridge, reconnected.socket);
+    const next = bridge.listClients().find((c) => c.projectPath === "D:/proj")!;
+    expect(next.id).not.toBe(first.id);
+    expect(bridge.getStatus().activeClientId).toBe(next.id);
+    other.close();
+    reconnected.close();
   });
 
   it("错误 token 握手被拒并累计 handshakeFailures", async () => {
@@ -245,6 +321,9 @@ describe("GodotRpcBridge", () => {
 
     const pingB = await bridge.request({ id: "pb", method: "ping" }, 2000);
     expect((pingB as { result: { from: string } }).result.from).toBe("B");
+
+    const unavailable = await bridge.request({ id: "empty", method: "ping" }, 2000, { clientId: "" });
+    expect(unavailable).toMatchObject({ ok: false, error: "Godot client not found or not authenticated" });
 
     const pingA = await bridge.request({ id: "pa", method: "ping" }, 2000, {
       clientId: idA,

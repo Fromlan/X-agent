@@ -1,94 +1,45 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+/** Show settings used by the collaboration workspace and its editor connection. */
+import { useState } from "react";
+import { Gamepad2, Settings2, Wrench, X, type LucideIcon } from "lucide-react";
+import { GODOT_TOOLS, type ClientPrefs } from "@shared/ipc";
 import { useModalFocus } from "../hooks/useModalFocus";
-import {
-  Boxes,
-  ChartColumn,
-  Gamepad2,
-  Puzzle,
-  Settings2,
-  Wrench,
-  X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import {
-  type BashCheckResult,
-  type ClientPrefs,
-  type GitCheckResult,
-  type PiCliStatus,
-} from "@shared/ipc";
-import { PluginsPage } from "./PluginsPage";
-import { UsageSettingsPage } from "./UsageSettingsPage";
-import { GeneralSettingsPage } from "./settings/GeneralSettingsPage";
-import { ToolsSettingsPage } from "./settings/ToolsSettingsPage";
+import { ThemePicker } from "./settings/ThemePicker";
+import { DiagnosticsSettings } from "./settings/DiagnosticsSettings";
 import { GodotSettingsPage } from "./settings/GodotSettingsPage";
-import { ProvidersSettingsPage, type ProviderEditorHandle } from "./settings/ProvidersSettingsPage";
 
-export type SettingsTab =
-  | "general"
-  | "providers"
-  | "tools"
-  | "plugins"
-  | "godot"
-  | "usage";
-
-interface Props {
-  open: boolean;
-  backdropRef: Ref<HTMLDivElement>;
+type SettingsTab = "general" | "tools" | "godot";
+type Props = {
   prefs: ClientPrefs;
   cwd: string | null;
+  onPrefsChanged: (prefs: ClientPrefs) => void;
   onClose: () => void;
-  onToggleTool: (tool: string) => void;
-  /** When true, tool whitelist changes warn about prefix-cache invalidation. */
-  hasActiveSession?: boolean;
-  onProvidersChanged?: () => void;
-  onPrefsChanged?: (prefs: ClientPrefs) => void;
-  onBashChanged?: (bash: BashCheckResult) => void;
-  onGitChanged?: (git: GitCheckResult) => void;
-  onPiCliChanged?: (piCli: PiCliStatus) => void;
-  /** When set, switch to this tab when the panel opens */
-  initialTab?: SettingsTab;
-}
+};
 
-export function SettingsPanel({
-  open,
-  backdropRef,
-  prefs,
-  cwd,
-  onClose,
-  onToggleTool,
-  hasActiveSession = false,
-  onProvidersChanged,
-  onPrefsChanged,
-  onBashChanged,
-  onGitChanged,
-  onPiCliChanged,
-  initialTab,
-}: Props) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab ?? "providers");
-  const providerEditor = useRef<ProviderEditorHandle>(null);
+/** Keep unrelated saved preferences intact when editing appearance or Godot permissions. */
+export function SettingsPanel({ prefs, cwd, onPrefsChanged, onClose }: Props) {
+  const [tab, setTab] = useState<SettingsTab>("general");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const panelRef = useModalFocus<HTMLDivElement>(true, onClose);
+  const requestClose = onClose;
 
-  /** Keep provider edits when switching tabs; verify a discard only when closing settings. */
-  const requestClose = useCallback(async () => {
-    if (!providerEditor.current || await providerEditor.current.confirmDiscard()) onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    if (open && initialTab) setTab(initialTab);
-  }, [open, initialTab]);
-
-  const panelRef = useModalFocus<HTMLDivElement>(open, requestClose);
+  /** Wait for persistence before displaying the changed permission. */
+  async function save(patch: Partial<ClientPrefs>) {
+    setSaving(true);
+    setError("");
+    try { onPrefsChanged(await window.xAgent.prefs.set(patch)); }
+    catch (err) { setError(String(err)); }
+    finally { setSaving(false); }
+  }
 
   const tabs: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
     { id: "general", label: "通用", icon: Settings2 },
-    { id: "providers", label: "供应商", icon: Boxes },
-    { id: "usage", label: "用量", icon: ChartColumn },
     { id: "tools", label: "工具", icon: Wrench },
-    { id: "plugins", label: "插件", icon: Puzzle },
     { id: "godot", label: "Godot", icon: Gamepad2 },
   ];
 
   return (
-    <div ref={backdropRef} className="modal-backdrop" inert={!open} role="presentation" onClick={() => void requestClose()}>
+    <div className="modal-backdrop" role="presentation" onClick={() => void requestClose()}>
       <div
         ref={panelRef}
         className="modal-panel settings-modal"
@@ -128,63 +79,28 @@ export function SettingsPanel({
             })}
           </nav>
 
-          <div
-            className={
-              tab === "plugins"
-                ? "settings-content settings-content--plugins"
-                : "settings-content"
-            }
-          >
-            {tab === "general" && (
-              <GeneralSettingsPage
-                open={tab === "general"}
-                prefs={prefs}
-                onPrefsChanged={onPrefsChanged}
-                onBashChanged={onBashChanged}
-                onGitChanged={onGitChanged}
-                onPiCliChanged={onPiCliChanged}
-                onOpenProviders={() => setTab("providers")}
-              />
-            )}
-
-            {tab === "usage" && <UsageSettingsPage active={tab === "usage"} />}
-
-            {tab === "tools" && (
-              <ToolsSettingsPage
-                onOpenProviders={() => setTab("providers")}
-                prefs={prefs}
-                hasActiveSession={hasActiveSession}
-                onToggleTool={onToggleTool}
-                onPrefsChanged={onPrefsChanged}
-                onOpenGodotSettings={() => setTab("godot")}
-              />
-            )}
-
-            {tab === "godot" && (
-              <GodotSettingsPage
-                key={cwd}
-                onOpenTools={() => setTab("tools")}
-                open={tab === "godot"}
-                prefs={prefs}
-                cwd={cwd}
-                onPrefsChanged={onPrefsChanged}
-              />
-            )}
-
-            {tab === "plugins" && (
-              <PluginsPage
-                cwd={cwd}
-                prefs={prefs}
-                hasActiveSession={hasActiveSession}
-                onPrefsChanged={onPrefsChanged}
-              />
-            )}
-
-            <ProvidersSettingsPage
-              ref={providerEditor}
-              open={tab === "providers"}
-              onProvidersChanged={onProvidersChanged}
-            />
+          <div className="settings-content">
+            {error && <div role="alert">{error}</div>}
+            {tab === "general" && <>
+              <h3>外观</h3>
+              <button className="btn" disabled={saving} onClick={() => void save({ colorMode: prefs.colorMode === "dark" ? "light" : "dark" })}>
+                {prefs.colorMode === "dark" ? "切换到浅色" : "切换到深色"}
+              </button>
+              <ThemePicker prefs={prefs} onPrefsChanged={onPrefsChanged} />
+              <DiagnosticsSettings open />
+            </>}
+            {tab === "tools" && <div className="tool-grid">
+              {GODOT_TOOLS.map((tool) => {
+                const checked = prefs.tools.includes(tool);
+                return <label key={tool} className="tool-check">
+                  <input type="checkbox" checked={checked} disabled={saving}
+                    onChange={() => void save({ tools: checked ? prefs.tools.filter((id) => id !== tool) : [...prefs.tools, tool] })} />
+                  <span>{tool}</span>
+                </label>;
+              })}
+            </div>}
+            {tab === "godot" && <GodotSettingsPage key={cwd} open prefs={prefs} cwd={cwd}
+              onPrefsChanged={onPrefsChanged} onOpenTools={() => setTab("tools")} />}
           </div>
         </div>
       </div>

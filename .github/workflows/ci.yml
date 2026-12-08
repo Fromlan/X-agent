@@ -41,7 +41,7 @@ jobs:
       - run: npm run lint
       - name: doc:drift
         working-directory: ${{ github.workspace }}
-        run: npm run doc:drift
+        run: npm run doc:drift && npm run test:doc-drift
       - run: npm run build
 
   unit-test:

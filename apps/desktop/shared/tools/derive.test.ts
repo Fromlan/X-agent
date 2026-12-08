@@ -4,7 +4,6 @@
  * 锁住以下不变量:
  *   1. AVAILABLE_TOOLS / GODOT_TOOLS 是 source-of-truth (2 个 const 数组)
  *   2. ALL_TOGGLEABLE_TOOLS = AVAILABLE ∪ GODOT, 无重名, 长度 = sum
- *   3. SESSION_TOOL_REGISTRY = ALL_TOGGLEABLE + write_plan, 无重名
  *   4. typecheck 立即捕获"加了工具忘更新某 list" — BuiltinToolName /
  *      GodotToolName 类型与数组同步
  *   5. deriveToolList 是纯函数 / 拒绝重复 / 保留顺序
@@ -19,10 +18,8 @@ import { GODOT_TOOLS, type GodotToolName } from "./godot";
 import { WEB_TOOLS } from "./web";
 import {
   ALL_TOGGLEABLE_TOOLS,
-  SESSION_TOOL_REGISTRY,
 } from "./derived";
 import { deriveToolList } from "./derive";
-import { WRITE_PLAN_TOOL } from "../mode-tools";
 
 describe("source-of-truth arrays", () => {
   it("AVAILABLE_TOOLS / GODOT_TOOLS 各自非空", () => {
@@ -81,33 +78,7 @@ describe("ALL_TOGGLEABLE_TOOLS = AVAILABLE ∪ GODOT (derive)", () => {
   });
 });
 
-describe("SESSION_TOOL_REGISTRY = ALL_TOGGLEABLE + write_plan (derive)", () => {
-  it("has no duplicate", () => {
-    const set = new Set<string>();
-    for (const t of SESSION_TOOL_REGISTRY) {
-      expect(set.has(t), `SESSION_TOOL_REGISTRY has duplicate: ${t}`).toBe(false);
-      set.add(t);
-    }
-  });
 
-  it("length = ALL_TOGGLEABLE + 1 (write_plan)", () => {
-    expect(SESSION_TOOL_REGISTRY.length).toBe(
-      ALL_TOGGLEABLE_TOOLS.length + 1,
-    );
-  });
-
-  it("write_plan is appended at the end", () => {
-    expect(SESSION_TOOL_REGISTRY[SESSION_TOOL_REGISTRY.length - 1]).toBe(
-      WRITE_PLAN_TOOL,
-    );
-  });
-
-  it("prefix equals ALL_TOGGLEABLE_TOOLS in order", () => {
-    for (let i = 0; i < ALL_TOGGLEABLE_TOOLS.length; i++) {
-      expect(SESSION_TOOL_REGISTRY[i]).toBe(ALL_TOGGLEABLE_TOOLS[i]);
-    }
-  });
-});
 
 describe("BuiltinToolName / GodotToolName type narrows the array (compile-time)", () => {
   it("type is the first item's narrow", () => {

@@ -2,17 +2,9 @@
 
 X-agent **原生 Pi Package**：通用工程核（Core）+ Godot 4 领域技能、prompts、轻量 extension。
 
-X-agent 会对索引做分层：非 Godot 项目（无 `project.godot`）只暴露 Core；检测到 Godot 项目时再加入 `godot-*` 技能。
-
-**实时编辑器控制**（重载 / 运行 / 导入、报错回传）见 [`packages/godot-editor-rpc`](../godot-editor-rpc)。
+协作工作台通过本地知识服务读取 Godot 文档。下列安装方式适用于独立 Pi CLI。
 
 ## 安装
-
-### X-agent（推荐）
-
-应用会在适当时机尝试自动安装本包；也可 **设置 → 插件 → Packages → 一键安装 X-agent 原生技能包**（需本机可用全局 `pi` CLI）。
-
-### CLI
 
 ```bash
 pi install /绝对路径/X-agent/packages/godot-pi
@@ -23,7 +15,7 @@ pi install /绝对路径/X-agent/packages/godot-pi
 | 类型 | 名称 |
 |---|---|
 | Skills · Core | `x-grill`、`x-diagnose`、`x-tdd`、`x-change-brief`、`x-handoff`、`x-glossary`、`x-review`、`x-safe-edit` |
-| Skills · Godot | 仅 Godot 项目索引：见下表 |
+| Skills · Godot | 见下表 |
 | Prompt | `/x-next`、`/godot-next` |
 | Extension | `godot_detect_project` 工具、`/godot-rpc-status` 命令 |
 
@@ -36,18 +28,14 @@ pi install /绝对路径/X-agent/packages/godot-pi
 | `x-tdd` | red-green-refactor |
 | `x-change-brief` | 对话收成本地改动简报 |
 | `x-handoff` | 会话交接文档 |
-| `x-glossary` | 维护 `../../docs/context.md` 术语 |
+| `x-glossary` | 维护 `docs/context.md` 术语 |
 | `x-review` | 单代理 Standards / Spec 审查 |
 | `x-safe-edit` | 小步可逆编辑 + 验证 |
 
-### Skills · Godot（仅 `project.godot` 存在时索引）
+### Skills · Godot
 
 | Skill | 用途 |
 |---|---|
 | `godot-docs-4-7` | Godot 4.7 官方文档蒸馏知识库（节点选型 / 场景结构 / GDScript / 渲染与物理 / 多人 / 导出） |
 
-## 搭配使用
-
-1. 安装本包（应用自动或手动）
-2. Godot 项目：安装并启用 [`godot-editor-rpc`](../godot-editor-rpc)
-3. X-agent：**设置 → Godot → 编辑器连接**，并在 **设置 → 工具** 勾选 Godot 编辑器工具
+有关实时编辑器连接，请参阅 [Godot RPC 插件](../godot-editor-rpc)。

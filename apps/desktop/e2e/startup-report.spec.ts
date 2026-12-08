@@ -17,18 +17,15 @@ test("getStartupReport 返回数组（即使无失败条目）", async () => {
   }
 });
 
-test("getPrefsRecoveryNotice + getSecretCodecStatus 通道可用", async () => {
+test("getPrefsRecoveryNotice 通道可用", async () => {
   const { app, main } = await launchApp();
   try {
     const result = await main.evaluate(async () => {
       const notice = await window.xAgent.prefs.getRecoveryNotice();
-      const codec = await window.xAgent.prefs.getSecretCodecStatus();
-      return { notice, codec };
+      return { notice };
     });
     // notice 可能是 null（无损坏）但一定不是 undefined
     expect(result.notice === null || typeof result.notice === "object").toBe(true);
-    expect(typeof result.codec).toBe("object");
-    expect(typeof result.codec.available).toBe("boolean");
   } finally {
     await app.close();
   }

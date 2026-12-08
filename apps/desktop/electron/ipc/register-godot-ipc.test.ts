@@ -24,7 +24,7 @@ vi.mock("../agent/godot-engine-discovery", () => ({ probeGodotEngine: vi.fn(asyn
 function fixture(connectionState: { projectPath?: string; enginePath?: string } = {}) {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>();
   const request = vi.fn(async () => ({ id: "reply", ok: true, result: { saved: true } }));
-  const bridge = { request };
+  const bridge = { request, getCurrentCwd: () => cwd };
   let cwd = "D:/game";
   const connection = {
     getStatus: () => ({ connection: { ...connectionState, candidates: [{ path: "C:/Godot.exe", version: "4.6.2.stable" }] } }),
@@ -34,7 +34,7 @@ function fixture(connectionState: { projectPath?: string; enginePath?: string } 
   const sender = {};
   const event = { sender, senderFrame: { url: "file:///app/index.html" } };
   configureIpcSenderGuard(() => ({ webContents: sender, isDestroyed: () => false }) as never, null);
-  registerGodotIpc({ handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) } as never, { getStatus: () => ({ cwd }) } as never, bridge as never, connection as never);
+  registerGodotIpc({ handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) } as never, bridge as never, connection as never);
   const tool = createGodotTools(bridge as never).find((entry) => entry.name === "godot_set_project_setting")!;
   return {
     request,

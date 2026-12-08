@@ -10,7 +10,6 @@ import { setAgentDirOverrideForTests } from "../agent/prefs";
 
 const mocks = vi.hoisted(() => ({ record: vi.fn(), stop: vi.fn(async () => {}), dialog: vi.fn(() => new Promise(() => {})), save: vi.fn(), write: vi.fn() }));
 vi.mock("electron", () => ({ app: { getVersion: () => "0.6.6" }, dialog: { showMessageBox: mocks.dialog, showSaveDialog: mocks.save } }));
-vi.mock("../agent/pi-cli", () => ({ openPiLogin: vi.fn() }));
 vi.mock("../app-runtime", () => ({ stopTurnForRecovery: mocks.stop }));
 vi.mock("../boot/diagnostics", async (original) => ({ ...await original<typeof import("../boot/diagnostics")>(), recordDiagnostic: mocks.record }));
 vi.mock("../agent/lib/atomic-write", async (original) => ({ ...await original<typeof import("../agent/lib/atomic-write")>(), writeJsonAtomic: mocks.write }));
@@ -18,15 +17,14 @@ vi.mock("../agent/lib/atomic-write", async (original) => ({ ...await original<ty
 /** Register the actual core handlers with isolated host and Electron dependencies. */
 function fixture() {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>();
-  const notice = vi.fn();
-  const state = { status: "streaming", mode: "plan", sessionActive: true, godotClients: 0 };
+  const state = { status: "running", mode: "collaboration", sessionActive: true, godotClients: 0 };
   registerCoreIpc({ handle: (channel: string, fn: (...args: unknown[]) => Promise<unknown>) => handlers.set(channel, fn) } as never, {
-    sessionHost: { reportRequestFailure: notice, getStatus: () => ({ status: state.status, cwd: "private project" }), getSessionMode: () => ({ mode: state.mode }) } as never,
+    isRunning: () => state.status === "running", hasProject: () => true,
     openExternalHttpUrl: vi.fn(), revealMainWindow: vi.fn(), consumePrefsRecoveryNotice: () => null,
     consumeStartupIssues: () => [], getGodotClientCount: () => 0,
   });
   return { report: (value?: unknown) => handlers.get(IPC_CHANNELS.reportRendererFailure)!({}, value),
-    exportReport: () => handlers.get(IPC_CHANNELS.exportDiagnosticBundle)!({}), notice, state };
+    exportReport: () => handlers.get(IPC_CHANNELS.exportDiagnosticBundle)!({}), state };
 }
 
 let dir: string;
@@ -44,7 +42,6 @@ it("records network and abort rejections without stopping the turn or requesting
   const f = fixture();
   for (const reason of ["network", "aborted"]) {
     await expect(f.report({ kind: "rejection", reason, message: "private body" })).resolves.toEqual({ ok: true });
-    expect(f.notice).toHaveBeenCalledWith(reason);
     expect(mocks.record).toHaveBeenCalledWith("renderer-rejection", reason);
   }
   expect(mocks.stop).not.toHaveBeenCalled(); expect(mocks.dialog).not.toHaveBeenCalled();
@@ -59,7 +56,7 @@ it("exports the pre-dialog snapshot and returns exactly the written evidence for
   });
   const result = await f.exportReport() as { ok: boolean; snapshot: { state: { status: string }; reportId: string } };
   expect(result.ok).toBe(true);
-  expect(result.snapshot.state.status).toBe("streaming");
+  expect(result.snapshot.state.status).toBe("running");
   expect(mocks.write).toHaveBeenCalledWith("support.json", result.snapshot);
   expect(mocks.save.mock.calls[0]?.[0].defaultPath).toContain(result.snapshot.reportId.slice(0, 8));
   expect(JSON.stringify(result.snapshot)).not.toContain("private");

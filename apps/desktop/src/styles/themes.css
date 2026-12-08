@@ -589,6 +589,8 @@ body[data-theme="contrast-light"],
 :root,
 body,
 [data-theme-preview] {
+  --danger-text: #ffffff;
+  --radius-status: 2px;
   --brand-mark: var(--focus-ring);
   --bg-modal: var(--bg-header);
   --bg-card: var(--bg-header);
@@ -635,8 +637,6 @@ body,
   --shadow-lg: var(--shadow-modal);
   --space-section: 20px;
   --space-chrome: 12px;
-  --session-design-accent: var(--warning-accent);
-  --session-design-accent-soft: color-mix(in srgb, var(--warning-accent) 12%, transparent);
 }
 
 /* Contrast keeps its harder geometry and removes every decorative shadow. */

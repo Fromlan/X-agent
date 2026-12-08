@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { launchApp, toggleToolPanel } from "./helpers";
+import { launchApp } from "./helpers";
 
 /** Visibility alone misses title-bar occlusion; check layout bounds and the actual close-button hit target. */
 async function expectSettingsHeaderAccessible(main: Page): Promise<void> {
@@ -27,18 +27,15 @@ async function expectSettingsHeaderAccessible(main: Page): Promise<void> {
 }
 
 for (const scale of [1, 1.25, 1.5]) {
-  test(`small window at Windows scale ${scale} keeps composer/settings reachable`, async ({}, testInfo) => {
+  test(`small window at Windows scale ${scale} keeps workbench/settings reachable`, async ({}, testInfo) => {
     const { app, main, home } = await launchApp({ args: [`--force-device-scale-factor=${scale}`] });
     try {
       await app.evaluate(({ BrowserWindow }) => {
         const window = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("renderer/index.html"))!;
         window.setContentSize(900, 600);
       });
-      await expect(main.locator(".composer-send")).toBeInViewport();
-      await expect(main.getByRole("button", { name: "会话模式", exact: true })).toBeInViewport();
-      await toggleToolPanel(main);
-      await expect(main.locator(".right-panel")).toBeInViewport();
-      await toggleToolPanel(main);
+      await expect(main.locator(".orch-pane-footer")).toBeInViewport();
+      await expect(main.getByTestId("x-agent-2-workbench")).toBeVisible();
       await main.screenshot({ path: testInfo.outputPath(`chat-${scale}.png`) });
       await main.locator('[title="设置（Ctrl+,）"]').click();
       await expect(main.locator(".settings-content")).toBeVisible();
@@ -72,7 +69,7 @@ for (const scale of [1, 1.25, 1.5]) {
       await expectSettingsHeaderAccessible(main);
       await main.screenshot({ path: testInfo.outputPath(`settings-regular-${scale}.png`) });
       await main.keyboard.press("Escape");
-      await expect(main.locator(".composer-send")).toBeInViewport();
+      await expect(main.locator(".orch-pane-footer")).toBeInViewport();
     } finally { await app.close(); }
   });
 }
@@ -96,7 +93,7 @@ test("a real renderer crash records only bounded crash metadata", async () => {
 test("network and abort Promise rejections keep the interface alive and never request restart", async () => {
   const { app, main } = await launchApp();
   try {
-    await expect(main.locator(".composer-send")).toBeVisible();
+    await expect(main.locator(".orch-pane-footer")).toBeVisible();
     await app.evaluate(({ dialog }) => {
       (globalThis as unknown as { recoveryDialogs: number }).recoveryDialogs = 0;
       dialog.showMessageBox = () => {
@@ -108,7 +105,7 @@ test("network and abort Promise rejections keep the interface alive and never re
       await main.evaluate(({ text, typeError }) => { void Promise.reject(typeError ? new TypeError(text) : new Error(text)); }, { text: message, typeError });
       await expect.poll(() => main.evaluate(async () => (await window.xAgent.appReport.getDiagnosticSnapshot()).events.at(-1))).toMatchObject({ kind: "renderer-rejection", reason });
       expect(await app.evaluate(() => (globalThis as unknown as { recoveryDialogs: number }).recoveryDialogs)).toBe(0);
-      await expect(main.locator(".composer-send")).toBeVisible();
+      await expect(main.locator(".orch-pane-footer")).toBeVisible();
     }
     // Operational reports must not consume the fatal error latch.
     await main.evaluate(() => { setTimeout(() => { throw new TypeError("private programming failure"); }, 0); });

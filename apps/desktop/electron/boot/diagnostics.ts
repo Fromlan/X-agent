@@ -10,7 +10,7 @@ import {
   type DiagnosticSnapshot, type DiagnosticState,
 } from "../../shared/diagnostics";
 import { ERROR_PATTERN_IDS, inspectError } from "../../shared/error-i18n";
-import { SESSION_TOOL_REGISTRY } from "../../shared/tools/derived";
+import { ALL_TOGGLEABLE_TOOLS } from "../../shared/tools/derived";
 import { getAgentDirPath } from "../agent/prefs";
 import { writeJsonAtomicSync } from "../agent/lib/atomic-write";
 
@@ -20,7 +20,7 @@ const APP_VERSION = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]{1,60})?$/;
 const REASONS = new Set<string>([...RENDERER_FAILURE_REASONS, ...ERROR_PATTERN_IDS, "crashed", "killed", "oom", "abnormal-exit", "launch-failed", "integrity-failure", "clean-exit", "none", "tool-error"]);
 const KINDS = new Set<string>(["main-exception", "main-rejection", "renderer-gone", "renderer-error", "renderer-rejection", "child-gone", "operation"]);
 const OPERATIONS = new Set<string>([...DIAGNOSTIC_OPERATIONS, "agent", "tool", "compaction", "retry"]);
-const TOOLS = new Set<string>([...SESSION_TOOL_REGISTRY, "godot_detect_project", "extension"]);
+const TOOLS = new Set<string>([...ALL_TOGGLEABLE_TOOLS, "godot_detect_project", "extension"]);
 const OUTCOMES = new Set<string>(["started", "succeeded", "failed", "canceled"]);
 let stateProvider: (() => DiagnosticState) | null = null;
 let currentAppVersion: string | undefined;
@@ -39,8 +39,8 @@ function safeState(value: unknown): DiagnosticState | undefined {
   if (!value || typeof value !== "object") return undefined;
   const state = value as Record<string, unknown>;
   return {
-    status: typeof state.status === "string" && ["idle", "streaming", "retrying", "error"].includes(state.status) ? state.status : "unknown",
-    mode: typeof state.mode === "string" && ["agent", "ask", "plan", "goal"].includes(state.mode) ? state.mode : "unknown",
+    status: typeof state.status === "string" && ["running", "idle", "streaming", "retrying", "error"].includes(state.status) ? state.status : "unknown",
+    mode: typeof state.mode === "string" && ["collaboration", "agent", "ask", "plan", "goal"].includes(state.mode) ? state.mode : "unknown",
     sessionActive: state.sessionActive === true,
     godotClients: typeof state.godotClients === "number" && Number.isSafeInteger(state.godotClients) && state.godotClients >= 0 ? state.godotClients : 0,
   };

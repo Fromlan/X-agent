@@ -73,6 +73,7 @@ export async function launchApp(options: { env?: Record<string, string>; args?: 
       ...process.env,
       // E2E 可能与本机已运行的 X-agent 实例并存 → 放开单实例锁
       X_AGENT_ALLOW_MULTI: "1",
+      X_AGENT_2_HOME: join(home, ".x-agent"),
       USERPROFILE: home,
       HOME: home,
       PI_CODING_AGENT_DIR: join(home, ".pi", "agent"),
@@ -99,15 +100,4 @@ export async function launchApp(options: { env?: Record<string, string>; args?: 
     await app.close().catch(() => undefined);
     throw error;
   }
-}
-
-/** Secondary commands are reached through the visible workspace disclosure. */
-export async function toggleToolPanel(main: Page): Promise<void> {
-  if (await main.locator(".right-panel").isVisible()) {
-    // In narrow windows the panel overlays the chat header; its own close command remains visible.
-    await main.locator(".rp-nav").getByRole("button", { name: "收起工具面板", exact: true }).click();
-    return;
-  }
-  await main.getByLabel("工作区选项", { exact: true }).click();
-  await main.getByRole("button", { name: "切换工具面板", exact: true }).click();
 }

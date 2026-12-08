@@ -27,7 +27,7 @@ test("engine settings retain multiple installations and separate project binding
     }] }));
   } });
   try {
-    expect((await main.evaluate((path) => window.xAgent.workspace.open(path, "new", "code"), first)).ok).toBe(true);
+    await main.evaluate((path) => window.xAgent.orchestration.setProject(path), first);
     await main.locator('[title="设置（Ctrl+,）"]').click();
     await main.locator(".settings-nav").getByRole("button", { name: "Godot", exact: true }).click();
     await expect(main.locator(".godot-engine-row")).toHaveCount(2);
@@ -41,7 +41,7 @@ test("engine settings retain multiple installations and separate project binding
     await main.screenshot({ path: testInfo.outputPath("godot-engine-management.png") });
     await main.keyboard.press("Escape");
 
-    expect((await main.evaluate((path) => window.xAgent.workspace.open(path, "new", "code"), second)).ok).toBe(true);
+    await main.evaluate((path) => window.xAgent.orchestration.setProject(path), second);
     await main.locator('[title="设置（Ctrl+,）"]').click();
     await main.locator(".settings-nav").getByRole("button", { name: "Godot", exact: true }).click();
     await expect(main.getByRole("button", { name: "当前项目 Godot 引擎", exact: true })).toContainText("Godot 4.7");

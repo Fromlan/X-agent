@@ -1,6 +1,6 @@
 # 仓库维护
 
-本页记录代码、文档、分支与发版的维护步骤。工程约定见 [`CLAUDE.md`](../CLAUDE.md)，贡献流程见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)，文档职责与模型上下文入口见 [`agent-context.md`](agent-context.md)。
+[贡献流程](../CONTRIBUTING.md) · [开发与验证](agent.md)
 
 ## 维护节奏
 
@@ -13,34 +13,9 @@
 | 发版前 | 整理用户可见变更、版本与验证结果 | [`CHANGELOG.md`](../CHANGELOG.md)、`apps/desktop/package.json` |
 | 每年 | 核对贡献流程、行为准则、安全报告与支持版本 | [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md)、[`SECURITY.md`](../SECURITY.md) |
 
-## 代码与验证
+## 审阅
 
-依赖与锁文件在 `apps/desktop`；根目录只转发脚本，没有 `test` 脚本。
-
-在 `apps/desktop` 执行 `npm run typecheck`、`npm run lint`、`npm test`、`npm run test:coverage`。类型检查同时拒绝未使用的导入、局部变量与参数；删除未使用变量时保留其初始化表达式中必要的副作用。公开导出与兼容入口须先核对调用方，不能仅凭本文件未使用就删除。
-
-`npm test` 的离线断言串行执行，完整命令以 `package.json:scripts.test` 为准；Vitest 单独由 `test:unit` / `test:coverage` 执行。测试须使用临时目录，不能读写维护者真实的 Pi 偏好或会话数据。
-
-构建与界面检查执行 `npm run build`、`npm run test:e2e`。真实 Godot 集成执行 `npm run test:godot`，PowerShell 的 `$env:GODOT_BIN` 必须指向 Godot 4.7.2 console 可执行文件；缺少环境时检查明确失败。真实模型冒烟另需 Pi 认证，不属于离线检查。
-
-## 文档对齐
-
-按职责维护，避免在多处复制完整测试清单或实现说明：
-
-- [`README.md`](../README.md) / [`README.en.md`](../README.en.md)：用户能力与使用步骤。
-- [`AGENTS.md`](../AGENTS.md)：编码助手必须提前知道的边界与入口。
-- [`CLAUDE.md`](../CLAUDE.md)：协作、PR、发布流程与架构导航。
-- [`agent.md`](agent.md)：技术栈、验证命令与查阅入口。
-- [`context.md`](context.md)：领域概念与当前模块职责。
-- [`agent-context.md`](agent-context.md)：模型实际上下文的加载规则。
-- [`design.md`](design.md)：主题、几何与布局约定。
-- [`roadmap.md`](roadmap.md)：后续候选方向；具体范围和交付状态以 Issue / PR 为准。
-
-版本以 `apps/desktop/package.json` 为准，addon 版本以 `plugin.cfg` 为准，工具与 IPC 以共享注册表、类型和 preload 为准。在根目录执行 `npm run doc:drift`，修改检查器时再运行 `npm run test:doc-drift`。文档链接应从所在文件目录解析；GitHub Issues、安全报告等页面使用完整仓库链接。
-
-Pi 每个目录只选择一个上下文入口；本仓库默认是 `AGENTS.md`，不会同时自动注入 `CLAUDE.md`、`docs/agent.md` 与 `docs/context.md`。入口链接不会自动展开文档正文。修改上下文约定时同时核对加载器实现。
-
-`docs/` 是公开文档；个人草稿、临时检查报告与本机操作记录放在 `.scratch/notes/`，不提交。
+单维护者可自审，在 PR 记录结论和验证依据。多人协作需至少一个有效批准。所有必需检查通过后再合并。
 
 ## 分支清理
 

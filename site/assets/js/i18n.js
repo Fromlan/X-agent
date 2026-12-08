@@ -37,7 +37,7 @@ const I18N = {
     "pillars.eyebrow": "WHY X-AGENT",
     "pillars.title": "三件其他 Agent 没做好的事",
     "pillars.sub":
-      "每个支柱都链到 docs/agent.md 的详细机制；下面这些差异在 30 秒上手里就能感受到。",
+      "开发与验证说明见页脚的开发文档。",
 
     "pillar.godot.title": "Godot 深度联动",
     "pillar.godot.lede":
@@ -217,7 +217,7 @@ const I18N = {
     "pillars.eyebrow": "WHY X-AGENT",
     "pillars.title": "Three things no other agent does well",
     "pillars.sub":
-      "Each pillar links to the detailed mechanism in docs/agent.md. You'll feel the difference within 30 seconds.",
+      "See the development guide in the footer for verification details.",
 
     "pillar.godot.title": "Deep Godot integration",
     "pillar.godot.lede":

@@ -1,13 +1,4 @@
-/**
- * Prefs IPC (主题 E #62 拆分, 2026-09-08).
- *
- * - getPrefs: 同步读 cache (bootRuntime 已预热)
- * - setPrefs: typebox schema 校验, 工具白名单过滤, patch 写入后:
- *   - 若改了 disabledSkills, 通知 SessionHost reloadResources
- *
- * 关键设计: prefs 不再是 module-singleton, 而是通过 `PrefsIpcDeps` 注入.
- * 单元测试可以传入 mock 实现, 不会污染主进程 cache.
- */
+/** Validate desktop preferences before persisting changes to shared settings. */
 import { type IpcMain } from "electron";
 import { Value } from "typebox/value";
 import { ALL_TOGGLEABLE_TOOLS, ClientPrefs, ClientPrefsPatchSchema } from "../../shared/ipc";
@@ -17,8 +8,6 @@ import { handle } from "./register-ipc";
 export type PrefsIpcDeps = {
   loadPrefs: () => ClientPrefs;
   patchPrefs: (patch: Partial<ClientPrefs>) => Promise<ClientPrefs>;
-  applyTools: (tools: string[]) => Promise<{ ok: boolean; error?: string }>;
-  reloadResources: () => Promise<unknown>;
   onGodotPreferencesChanged?: () => void;
 };
 
@@ -40,25 +29,13 @@ export function registerPrefsIpc(ipcMain: IpcMain, deps: PrefsIpcDeps): void {
           .join("; ")}`,
       );
     }
-    const typedPatch = patch as Partial<ClientPrefs>;
+    const typedPatch = { ...patch } as Partial<ClientPrefs>;
     if (typedPatch.tools) {
       const allowed = new Set<string>(ALL_TOGGLEABLE_TOOLS as readonly string[]);
-      const applied = await deps.applyTools(typedPatch.tools.filter((t) => allowed.has(t)));
-      if (!applied.ok) throw new Error(applied.error ?? "工具设置未能保存并应用");
-      const { tools: _drop, ...rest } = typedPatch;
-      if (Object.keys(rest).length === 0) return await deps.loadPrefs();
-      const next = await deps.patchPrefs(rest);
-      if (rest.godotAutoConnect !== undefined) deps.onGodotPreferencesChanged?.();
-      if (rest.disabledSkills !== undefined) {
-        await deps.reloadResources();
-      }
-      return next;
+      typedPatch.tools = typedPatch.tools.filter((t) => allowed.has(t));
     }
     const next = await deps.patchPrefs(typedPatch);
     if (typedPatch.godotAutoConnect !== undefined) deps.onGodotPreferencesChanged?.();
-    if (typedPatch.disabledSkills !== undefined) {
-      await deps.reloadResources();
-    }
     return next;
   });
 }

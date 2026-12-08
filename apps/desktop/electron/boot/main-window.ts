@@ -92,7 +92,7 @@ export function createMainWindow(opts: {
     recordDiagnostic("renderer-gone", details.reason);
     try { await (await import("../app-runtime")).stopTurnForRecovery(); }
     catch { recordDiagnostic("main-rejection", "unknown"); }
-    const choice = await dialog.showMessageBox({ type: "error", title: "界面进程已停止", message: "已停止当前回合。重新启动后可恢复已保存会话；本地诊断仅保存崩溃类型。", buttons: ["重新启动", "退出"], defaultId: 0, cancelId: 1 });
+    const choice = await dialog.showMessageBox({ type: "error", title: "界面进程已停止", message: "请重新启动以恢复协作工作台。本地诊断仅保存崩溃类型。", buttons: ["重新启动", "退出"], defaultId: 0, cancelId: 1 });
     if (choice.response === 0) app.relaunch();
     app.quit();
   });

@@ -6,7 +6,6 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { registerPrefsIpc } from "./register-prefs-ipc";
 import { IPC_CHANNELS } from "../../shared/ipc-channels";
 import { DEFAULT_PREFS } from "../../shared/ipc";
-import { handle } from "./register-ipc";
 
 const calls: Array<[string, (...args: unknown[]) => unknown]> = [];
 const ipcMain = {
@@ -27,14 +26,10 @@ function getHandler(channel: string): (...args: unknown[]) => unknown {
 function makeDeps(overrides?: {
   loadPrefs?: () => typeof DEFAULT_PREFS;
   patchPrefs?: (patch: unknown) => Promise<typeof DEFAULT_PREFS>;
-  applyTools?: (tools: string[]) => Promise<{ ok: boolean; error?: string }>;
-  reloadResources?: () => Promise<unknown>;
 }) {
   return {
     loadPrefs: overrides?.loadPrefs ?? (() => ({ ...DEFAULT_PREFS })),
     patchPrefs: overrides?.patchPrefs ?? (async () => ({ ...DEFAULT_PREFS })),
-    applyTools: overrides?.applyTools ?? (async () => ({ ok: true })),
-    reloadResources: overrides?.reloadResources ?? (async () => undefined),
   };
 }
 
@@ -92,48 +87,10 @@ describe("register-prefs-ipc / setPrefs schema 校验 (S4)", () => {
 });
 
 describe("register-prefs-ipc / setPrefs 工具白名单", () => {
-  it("propagates a failed tool update instead of returning prefs", async () => {
-    const deps = makeDeps({ applyTools: async () => ({ ok: false, error: "tool update failed" }) });
-    registerPrefsIpc(ipcMain as never, deps);
-    await expect(getHandler(IPC_CHANNELS.setPrefs)({}, { tools: ["read"] })).rejects.toThrow("tool update failed");
-  });
-  it("tools 字段被白名单过滤后再 applyTools", async () => {
-    const applyTools = vi.fn(async () => ({ ok: true }));
-    const patchSpy = vi.fn(async () => ({
-      ...DEFAULT_PREFS,
-    }));
-    const deps = makeDeps({ applyTools, patchPrefs: patchSpy });
-    registerPrefsIpc(ipcMain as never, deps);
-    const handler = getHandler(IPC_CHANNELS.setPrefs);
-    await handler(
-      {},
-      {
-        tools: ["read", "evil-tool", "bash", "../escape"],
-        goalMaxTurns: 50,
-      },
-    );
-    // 白名单仅保留 read / bash, evil-tool 和 ../escape 被过滤
-    expect(applyTools).toHaveBeenCalledWith(["read", "bash"]);
-    expect(patchSpy).toHaveBeenCalledWith({ goalMaxTurns: 50 });
-  });
-});
-
-describe("register-prefs-ipc / setPrefs disabledSkills 触发 reloadResources", () => {
-  it("patch 含 disabledSkills 时 reloadResources 被调", async () => {
-    const reload = vi.fn(async () => undefined);
-    const deps = makeDeps({ reloadResources: reload });
-    registerPrefsIpc(ipcMain as never, deps);
-    const handler = getHandler(IPC_CHANNELS.setPrefs);
-    await handler({}, { disabledSkills: ["godot"] });
-    expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it("patch 不含 disabledSkills 时 reloadResources 不被调", async () => {
-    const reload = vi.fn(async () => undefined);
-    const deps = makeDeps({ reloadResources: reload });
-    registerPrefsIpc(ipcMain as never, deps);
-    const handler = getHandler(IPC_CHANNELS.setPrefs);
-    await handler({}, { goalMaxTurns: 50 });
-    expect(reload).not.toHaveBeenCalled();
+  it("filters unknown tools and propagates save errors", async () => {
+    const patchPrefs = vi.fn().mockRejectedValueOnce(new Error("disk full"));
+    registerPrefsIpc(ipcMain as never, makeDeps({ patchPrefs }));
+    await expect(getHandler(IPC_CHANNELS.setPrefs)({}, { tools: ["godot_editor_info", "unknown"] })).rejects.toThrow("disk full");
+    expect(patchPrefs).toHaveBeenCalledWith({ tools: ["godot_editor_info"] });
   });
 });

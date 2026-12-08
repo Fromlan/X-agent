@@ -25,17 +25,17 @@ describe("handle registrar", () => {
     const ipcMain = { handle: vi.fn((c: string, f: never) => calls.push([c, f])) };
     const result = { ok: true, cwd: "", sessionId: "" };
 
-    handle(ipcMain as never, IPC_CHANNELS.newSession, async () => result);
+    handle(ipcMain as never, IPC_CHANNELS.orchGetSnapshot, async () => result);
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]![0]).toBe(IPC_CHANNELS.newSession);
+    expect(calls[0]![0]).toBe(IPC_CHANNELS.orchGetSnapshot);
     await expect(calls[0]![1]()).resolves.toBe(result);
   });
 });
 
 describe("isSenderUntrustedError typeguard (issue #65 主题 H)", () => {
   it("识别 __senderUntrusted: true + channel: string 结构", () => {
-    const err = { __senderUntrusted: true, channel: "prompt", ok: false };
+    const err = { __senderUntrusted: true, channel: "orchRunLeadTurn", ok: false };
     expect(isSenderUntrustedError(err)).toBe(true);
   });
 
@@ -63,10 +63,10 @@ describe("isSenderUntrustedError typeguard (issue #65 主题 H)", () => {
 
 describe("makeSenderUntrustedError 工厂 (issue #65 主题 H)", () => {
   it("构造的契约对象能被 typeguard 识别, 且含 ok: false (union narrowing 兼容)", () => {
-    const err = makeSenderUntrustedError(IPC_CHANNELS.prompt);
+    const err = makeSenderUntrustedError(IPC_CHANNELS.orchGetSnapshot);
     expect(isSenderUntrustedError(err)).toBe(true);
     expect(err.__senderUntrusted).toBe(true);
-    expect(err.channel).toBe(IPC_CHANNELS.prompt);
+    expect(err.channel).toBe(IPC_CHANNELS.orchGetSnapshot);
     expect(err.ok).toBe(false);
   });
 });
@@ -75,15 +75,15 @@ describe("IpcInvokeResult<K> 派生契约 (issue #65 主题 H)", () => {
   it("IpcInvokeResult<channel> 联合类型含 SenderUntrustedError 变体", () => {
     // 编译期检查: IpcInvokeResult<K] = Awaited<ReturnType<IpcInvokeMap[K]>> | SenderUntrustedError
     // 下面变量在编译期不报错即可证明 union 成立.
-    type PromptResultFromMap = IpcInvokeResult<"prompt">;
+    type PromptResultFromMap = IpcInvokeResult<"orchRunLeadTurn">;
     const trusted: PromptResultFromMap = {
       ok: true,
       turnId: "t",
     } as PromptResultFromMap;
-    const untrusted: PromptResultFromMap = makeSenderUntrustedError("prompt");
+    const untrusted: PromptResultFromMap = makeSenderUntrustedError("orchRunLeadTurn");
     // 显式 narrowing 验: typeguard 后 channel 字段可读
     if (isSenderUntrustedError(untrusted)) {
-      expect(untrusted.channel).toBe("prompt");
+      expect(untrusted.channel).toBe("orchRunLeadTurn");
     } else {
       // 走 resolve 路径, 应该是 PromptResult 类型
       expect((trusted as { ok: boolean }).ok).toBe(true);
@@ -121,7 +121,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     configureIpcSenderGuard(() => fakeWin as never, null);
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.prompt, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     // mock 不可信 sender: 不同的 webContents 引用
     const untrustedEvent = {
@@ -138,7 +138,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     expect(isSenderUntrustedError(caught)).toBe(true);
     if (isSenderUntrustedError(caught)) {
       expect(caught.__senderUntrusted).toBe(true);
-      expect(caught.channel).toBe(IPC_CHANNELS.prompt);
+      expect(caught.channel).toBe(IPC_CHANNELS.orchGetSnapshot);
       // ok: false 字段是 union narrowing 兼容的基础
       expect(caught.ok).toBe(false);
     }
@@ -156,7 +156,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     resetIpcSenderGuard();
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.setModel, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     const trustedEvent = {
       sender: { id: 999 },
@@ -178,7 +178,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     configureIpcSenderGuard(() => fakeWin as never, null);
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.getStatus, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     const event = {
       sender: fakeWebContents, // 引用同一个 webContents, 但窗口已销毁
@@ -225,7 +225,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     configureIpcSenderGuard(() => fakeWin as never, "http://localhost:5173");
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.listModels, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     // event 来自不同 origin
     const crossOriginEvent = {
@@ -251,7 +251,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     configureIpcSenderGuard(() => fakeWin as never, "http://localhost:5173");
 
     const handler = vi.fn(async () => ({ ok: true, models: [] }));
-    const registered = registerAndCapture(IPC_CHANNELS.listModels, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     const event = {
       sender: fakeWebContents,
@@ -270,7 +270,7 @@ describe("sender guard 集成 (issue #65 主题 H)", () => {
     configureIpcSenderGuard(() => fakeWin as never, null);
 
     const handler = vi.fn(async () => ({ ok: true }));
-    const registered = registerAndCapture(IPC_CHANNELS.getStatus, handler);
+    const registered = registerAndCapture(IPC_CHANNELS.orchGetSnapshot, handler);
 
     // 一个非 http/file 的 URL, URL 解析会抛, catch 块返回 false
     const event = {

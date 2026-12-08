@@ -246,7 +246,12 @@ function listSkills(dir: string, scope: PluginScope): PluginItem[] {
   const items: PluginItem[] = [];
   for (const entry of readdirSync(dir)) {
     const skillDir = join(dir, entry);
-    if (!statSync(skillDir).isDirectory()) continue;
+    try {
+      if (!statSync(skillDir).isDirectory()) continue;
+    } catch {
+      // Skip broken symlinks or inaccessible entries.
+      continue;
+    }
     const skillFile = join(skillDir, "SKILL.md");
     if (!existsSync(skillFile)) continue;
     const content = readFileSync(skillFile, "utf8");

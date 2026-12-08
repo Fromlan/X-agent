@@ -91,6 +91,17 @@ for (const name of EXPECTED) {
   }
 }
 
+// Check the navigable reference against disk so a stale index cannot hide missing chapters.
+const referenceRoot = join(skillsRoot, "godot-docs-4-7");
+const index = readFileSync(join(referenceRoot, "SKILL.md"), "utf8");
+const targets = Array.from(index.matchAll(/\]\(([^)]+\.md)\)/g), match => match[1]);
+const references = readdirSync(referenceRoot, { recursive: true })
+  .filter(path => path.endsWith(".md") && path !== "SKILL.md")
+  .map(path => path.replaceAll("\\", "/"));
+if (!references.length || JSON.stringify(targets.sort()) !== JSON.stringify(references.sort())) {
+  fail("Godot reference index must link every local chapter and supporting file exactly once");
+}
+
 const readme = readFileSync(readmePath, "utf8");
 const mentioned = new Set();
 for (const m of readme.matchAll(/`([a-z0-9-]+)`/g)) {

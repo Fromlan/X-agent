@@ -79,20 +79,13 @@
 
 /* Mount the selected page or new status once; live readings and streaming rows never restart a fade. */
 @media (prefers-reduced-motion: no-preference) {
-  .right-panel-body > :not(.workspace-summary),
   .settings-content > :not([hidden]),
   .settings-notice,
-  .banner,
-  .queue-banner,
-  .api-status-line,
-  .rp-banner-soft,
-  .skill-slash-menu,
-  .rp-context-menu,
-  .workspace-sidebar-column.is-drawer .sidebar-session-types {
+  .banner {
     animation: surface-appear var(--motion-control);
   }
 
-  :is(.btn, .select-menu-trigger, .project-avatar, .thinking-toggle, .deepseek-voice-primary, .deepseek-voice-menu-trigger):enabled:active {
+  :is(.btn, .select-menu-trigger):enabled:active {
     scale: 0.98;
   }
 }

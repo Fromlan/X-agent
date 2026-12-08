@@ -1,0 +1,1327 @@
+/**
+ * X-agent 2.0 Graphite Workbench Styles & Purposeful Motion.
+ *
+ * Design tenets (aligned with docs/design.md & src/styles/motion.css):
+ *  - Elevation through calm surface tones & quiet hairlines — never heavy boxed grids.
+ *  - Single visual focal point per view (elevated Composer or active Decision/Delivery gate).
+ *  - Soft tonal semantic badges via color-mix() — zero hardcoded hex, zero gradients.
+ *  - Weights strictly 400 / 500; pill controls (9999px); 12px cards; 8px textareas.
+ *  - Physics-based short motion: 70ms press, 110ms controls, 150ms surface entry,
+ *    running indicator stops immediately when idle; full contrast & reduced-motion support.
+ */
+
+/* ── 3-Pane Shell ──────────────────────────────────────────────────────── */
+.orch-shell {
+  --orch-hairline: color-mix(in srgb, var(--border-primary) 58%, transparent);
+  --orch-hairline-strong: var(--border-primary);
+  --orch-soft-green: color-mix(in srgb, var(--accent-green) 13%, transparent);
+  --orch-soft-yellow: color-mix(in srgb, var(--warning-accent) 14%, transparent);
+  --orch-soft-red: color-mix(in srgb, var(--accent-red) 14%, transparent);
+  --orch-soft-blue: color-mix(in srgb, var(--accent-blue) 14%, transparent);
+  --orch-soft-purple: color-mix(in srgb, var(--accent-purple) 14%, transparent);
+
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  --queue-width: clamp(236px, 19vw, 268px);
+  --inspector-width: clamp(300px, 23vw, 328px);
+  grid-template-columns: var(--queue-width) minmax(0, 1fr) var(--inspector-width);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.orch-shell[data-left="false"] { --queue-width: 0px; }
+.orch-shell[data-right="false"] { --inspector-width: 0px; }
+.orch-shell[data-left="false"] .orch-sidebar,
+.orch-shell[data-right="false"] .orch-right { display: none; }
+
+.orch-center {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+.orch-center > .orch-pane-header {
+  gap: 6px;
+  padding: 0 12px;
+}
+
+.orch-queue-tools {
+  display: grid;
+  gap: 12px;
+  padding: 14px 14px 0;
+}
+
+.orch-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  height: 34px;
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  background: var(--bg-header);
+}
+
+.orch-search:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.orch-shell .orch-search input,
+.orch-shell input.orch-draft-title {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  padding: 0;
+  box-shadow: none;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+}
+
+.orch-shell input.orch-draft-title {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.6;
+  border-radius: 0;
+}
+
+.orch-create {
+  margin: clamp(16px, 12vh, 140px) auto 0;
+  width: min(100%, 660px);
+}
+
+.orch-shell .orch-create textarea.orch-composer-textarea {
+  min-height: clamp(100px, 18vh, 240px);
+  resize: vertical;
+}
+
+.orch-create kbd {
+  font: 11px var(--font-sans);
+  color: var(--text-muted);
+}
+
+.orch-composer-footer { flex-wrap: wrap; }
+.orch-create .orch-composer-footer > .orch-row { margin-left: auto; }
+.orch-center .orch-rail-node {
+  font-family: inherit;
+  border: 0;
+  background: transparent;
+  min-height: 26px;
+  transition: background-color var(--motion-control);
+}
+.orch-center .orch-rail-node:hover { background: var(--bg-list-hover); }
+.orch-center .orch-rail-node.current { background: var(--bg-list-selected); }
+.orch-center .orch-rail-sep { flex: 1; max-width: 28px; min-width: 3px; }
+.orch-center .orch-req-header { gap: 10px; }
+.orch-center .orch-req-heading { font-size: 20px; }
+.orch-center .orch-option-card { padding: 16px; gap: 8px; }
+.orch-center .orch-option-card .orch-label-strong { font-size: 14px; }
+.orch-center .orch-option-card .orch-muted { font-size: 13px; line-height: 1.65; }
+.orch-right .orch-member-card {
+  border-radius: 0;
+  border-bottom: 1px solid var(--orch-hairline);
+  background: transparent;
+  padding: 8px 4px 14px;
+}
+.orch-right .orch-member-card:last-child { border-bottom: none; }
+.orch-right .orch-scroll { overflow-wrap: anywhere; }
+
+@container (max-width: 595px) {
+  .orch-center .orch-center-scroll { padding: 16px; }
+  .orch-center .orch-rail { gap: 2px; }
+  .orch-center .orch-rail-node { padding-inline: 4px; }
+  .orch-create kbd, .orch-tab svg { display: none; }
+  .orch-tabs .orch-tab { padding-inline: 8px; }
+  .orch-center .orch-banner { flex-wrap: wrap; }
+}
+
+@container (max-width: 440px) {
+  .orch-center > .orch-pane-header { padding-inline: 4px; gap: 2px; }
+  .orch-tabs .orch-tab { padding-inline: 5px; }
+  .orch-rail-sep, .orch-rail-node svg, .orch-center > .orch-pane-header .orch-muted { display: none; }
+}
+
+.orch-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.orch-sidebar {
+  grid-column: 1;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--orch-hairline);
+}
+
+.orch-center {
+  grid-column: 2;
+  position: relative;
+  background: var(--bg-main);
+}
+
+.orch-right {
+  grid-column: 3;
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--orch-hairline);
+}
+
+/* Uniform 48px header band across all three columns */
+.orch-pane-header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--orch-hairline);
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.orch-pane-header-tabs {
+  padding: 0 8px;
+}
+
+.orch-pane-footer {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px;
+  border-top: 1px solid var(--orch-hairline);
+  flex-shrink: 0;
+}
+
+.orch-pane-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.orch-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Scroll surfaces */
+.orch-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.orch-center-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 28px 32px;
+}
+
+.orch-center-inner {
+  max-width: 800px;
+  margin: 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.orch-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.orch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.orch-group-label {
+  padding: 6px 8px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+/* ── Elevation Layers (Calm Surface Hierarchy) ─────────────────────────── */
+.orch-card {
+  background: var(--bg-header);
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-container);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color var(--motion-control);
+}
+
+.orch-member-card {
+  background: color-mix(in srgb, var(--bg-header) 74%, transparent);
+  border: 1px solid transparent;
+  padding: 11px 12px;
+  gap: 8px;
+}
+
+.orch-member-card:hover {
+  border-color: var(--orch-hairline);
+}
+
+.orch-member-status {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.orch-member-status-running {
+  color: var(--warning-accent);
+}
+
+.orch-member-status-error {
+  color: var(--accent-red);
+}
+
+.orch-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--orch-hairline);
+}
+
+.orch-card-subtle {
+  background: color-mix(in srgb, var(--bg-header) 68%, transparent);
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-container);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Single Hero / Primary Focal Card (Composer, Decision Gate, Delivery Confirm) */
+.orch-hero-card {
+  background: var(--bg-card-elev);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-floating);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition:
+    border-color var(--motion-control),
+    box-shadow var(--motion-surface);
+}
+
+.orch-hero-card:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: var(--shadow-strong);
+}
+
+.orch-hero-confirm {
+  border-color: color-mix(in srgb, var(--accent-green) 42%, var(--border-primary));
+  box-shadow: var(--shadow-strong);
+}
+
+/* ── Attention & Status Banners ────────────────────────────────────────── */
+.orch-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border-radius: var(--radius-container);
+  border: 1px solid var(--orch-hairline);
+  background: var(--bg-card-elev);
+  box-shadow: var(--shadow-soft);
+  font-size: 13px;
+}
+
+.orch-banner-info {
+  background: var(--orch-soft-green);
+  border-color: color-mix(in srgb, var(--accent-green) 35%, transparent);
+}
+
+.orch-banner-warning {
+  background: var(--orch-soft-yellow);
+  border-color: color-mix(in srgb, var(--warning-accent) 38%, transparent);
+}
+
+.orch-banner-danger {
+  background: var(--orch-soft-red);
+  border-color: color-mix(in srgb, var(--accent-red) 40%, transparent);
+}
+
+.orch-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.orch-banner-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.orch-banner-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+/* Floating quiet toast for transient completion notices (never shifts layout) */
+.orch-toast {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  z-index: 12;
+  max-width: min(420px, calc(100% - 48px));
+  max-height: 40%;
+  overflow: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-primary);
+  background: var(--bg-card-elev);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-strong);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.orch-toast-error {
+  border-color: color-mix(in srgb, var(--accent-red) 45%, var(--border-primary));
+  color: var(--accent-red);
+}
+
+/* ── Buttons (Pill Geometry + 70ms Press Micro-Feedback) ───────────────── */
+.orch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--orch-hairline-strong);
+  background: var(--surface-chip);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-control),
+    border-color var(--motion-control),
+    color var(--motion-control),
+    opacity var(--motion-control),
+    scale var(--motion-press);
+}
+
+.orch-btn:hover:not(:disabled) {
+  background: var(--bg-list-hover);
+  border-color: var(--border-input);
+}
+
+.orch-btn:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--focus-ring-soft);
+}
+
+.orch-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.orch-btn-primary {
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  border-color: transparent;
+}
+
+.orch-btn-primary:hover:not(:disabled) {
+  background: var(--btn-bg);
+  border-color: transparent;
+  opacity: 0.9;
+}
+
+/* Quiet elevated tonal action for secondary rails (matches 1.x sidebar pills) */
+.orch-btn-tonal {
+  background: var(--bg-header);
+  border-color: var(--orch-hairline-strong);
+  color: var(--text-primary);
+}
+
+.orch-btn-tonal:hover:not(:disabled) {
+  background: var(--bg-list-hover);
+  border-color: var(--border-input);
+}
+
+.orch-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.orch-btn-ghost:hover:not(:disabled) {
+  background: var(--bg-list-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.orch-btn-danger {
+  background: var(--orch-soft-red);
+  border-color: color-mix(in srgb, var(--accent-red) 38%, transparent);
+  color: var(--accent-red);
+}
+
+.orch-btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-red) 20%, transparent);
+  border-color: var(--accent-red);
+}
+
+.orch-btn-sm {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  gap: 5px;
+}
+
+.orch-btn-icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+/* ── Inputs, Textareas & Custom Styled Selects ─────────────────────────── */
+.orch-input {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  min-width: 0;
+  transition: border-color var(--motion-control), box-shadow var(--motion-control);
+}
+
+.orch-input-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.orch-input::placeholder,
+.orch-textarea::placeholder {
+  color: var(--text-placeholder);
+}
+
+.orch-input:focus,
+.orch-textarea:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--focus-ring-soft);
+}
+
+.orch-textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-input);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color var(--motion-control), box-shadow var(--motion-control);
+}
+
+/* Borderless seamless composer textarea inside elevated hero card (beats global app.css textarea rule) */
+.orch-shell textarea.orch-composer-textarea,
+.orch-shell textarea.orch-composer-textarea:hover:not(:disabled):not(:read-only),
+.orch-shell textarea.orch-composer-textarea:focus,
+.orch-shell textarea.orch-composer-textarea:focus-visible {
+  width: 100%;
+  min-height: 62px;
+  padding: 2px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.orch-shell textarea.orch-composer-textarea::placeholder {
+  color: var(--text-placeholder);
+}
+
+.orch-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.orch-select-wrap-full {
+  width: 100%;
+}
+
+.orch-select-wrap-flex {
+  flex: 1;
+}
+
+.orch-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 30px 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--orch-hairline-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 400;
+  font-family: inherit;
+  outline: none;
+  appearance: none;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-control),
+    background-color var(--motion-control),
+    box-shadow var(--motion-control);
+}
+
+.orch-select-sm {
+  height: 27px;
+  padding: 0 26px 0 10px;
+  font-size: 12px;
+}
+
+.orch-select-subtle {
+  background: transparent;
+  border-color: transparent;
+  padding-left: 6px;
+  color: var(--text-secondary);
+}
+
+.orch-select-subtle:hover:not(:disabled) {
+  background: var(--bg-list-hover);
+  border-color: var(--orch-hairline);
+  color: var(--text-primary);
+}
+
+.orch-select-subtle:focus {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.orch-select:hover:not(:disabled) {
+  border-color: var(--border-input);
+  background: var(--bg-list-hover);
+}
+
+.orch-select:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--focus-ring-soft);
+}
+
+.orch-select option {
+  background: var(--bg-card-elev);
+  color: var(--text-primary);
+}
+
+.orch-select-chevron {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+  color: var(--text-muted);
+}
+
+/* ── Navigation Tabs ───────────────────────────────────────────────────── */
+/* Center segmented pill bar */
+.orch-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-header);
+  border: 1px solid var(--orch-hairline);
+}
+
+.orch-tabs-full {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.orch-tabs-full .orch-tab {
+  flex: 1;
+  justify-content: center;
+}
+
+.orch-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-control),
+    color var(--motion-control),
+    box-shadow var(--motion-control);
+}
+
+.orch-tab:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.orch-tab.active {
+  background: var(--bg-card-elev);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: var(--shadow-soft);
+}
+
+/* Right inspector underline tabs (mirrors 1.x RightPanel convention in design.md §6) */
+.orch-underline-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 100%;
+  width: 100%;
+}
+
+.orch-underline-tab {
+  position: relative;
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color var(--motion-control);
+}
+
+.orch-underline-tab:hover {
+  color: var(--text-primary);
+}
+
+.orch-underline-tab.active {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.orch-underline-tab::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--focus-ring);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition: opacity var(--motion-control), transform var(--motion-surface);
+}
+
+.orch-underline-tab.active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* ── Soft Tonal Badges & Semantic Dots ─────────────────────────────────── */
+.orch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-chip);
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.orch-chip-green {
+  background: var(--orch-soft-green);
+  color: var(--accent-green);
+}
+
+.orch-chip-yellow {
+  background: var(--orch-soft-yellow);
+  color: var(--warning-accent);
+}
+
+.orch-chip-red {
+  background: var(--orch-soft-red);
+  color: var(--accent-red);
+}
+
+.orch-chip-blue {
+  background: var(--orch-soft-blue);
+  color: var(--accent-blue);
+}
+
+.orch-chip-purple {
+  background: var(--orch-soft-purple);
+  color: var(--accent-purple);
+}
+
+.orch-diff-add {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orch-diff-mod {
+  background: var(--orch-soft-blue);
+  color: var(--accent-blue);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orch-diff-del {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orch-icon-muted {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.orch-icon-green {
+  color: var(--accent-green);
+  flex-shrink: 0;
+}
+
+.orch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.orch-dot-green { background: var(--accent-green); }
+.orch-dot-yellow { background: var(--warning-accent); }
+.orch-dot-red { background: var(--accent-red); }
+.orch-dot-blue { background: var(--accent-blue); }
+
+/* ── Sidebar Queue Items (Quiet Surface + 2px Accent Bar on Selected) ──── */
+.orch-req-item {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px 9px 13px;
+  border-radius: var(--radius-control);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background-color var(--motion-control), border-color var(--motion-control);
+}
+
+.orch-req-item::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--focus-ring);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity var(--motion-control), transform var(--motion-surface);
+}
+
+.orch-req-item:hover {
+  background: var(--bg-list-hover);
+}
+
+.orch-req-item.selected {
+  background: var(--bg-list-selected);
+}
+
+.orch-req-item.selected::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.orch-req-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Linear-Style Connected Lifecycle Rail ─────────────────────────────── */
+.orch-rail {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.orch-rail-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+  transition: background-color var(--motion-control), color var(--motion-control);
+}
+
+.orch-rail-node.done {
+  color: var(--accent-green);
+}
+
+.orch-rail-node.current {
+  background: var(--bg-list-selected);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.orch-rail-sep {
+  width: 12px;
+  height: 1px;
+  background: var(--orch-hairline-strong);
+  flex-shrink: 0;
+}
+
+.orch-rail-sep.done {
+  background: color-mix(in srgb, var(--accent-green) 55%, transparent);
+}
+
+/* ── Requirement Header Typography ─────────────────────────────────────── */
+.orch-req-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--orch-hairline);
+}
+
+.orch-req-heading {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.orch-req-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+/* ── Smooth Technical Disclosure (<details>) ───────────────────────────── */
+.orch-disclosure {
+  border-radius: var(--radius-container);
+  border: 1px solid var(--orch-hairline);
+  background: color-mix(in srgb, var(--bg-header) 55%, transparent);
+  overflow: hidden;
+}
+
+.orch-disclosure > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--motion-control), color var(--motion-control);
+}
+
+.orch-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.orch-disclosure > summary:hover {
+  background: var(--bg-list-hover);
+  color: var(--text-primary);
+}
+
+.orch-disclosure-chevron {
+  transition: transform var(--motion-control);
+  color: var(--text-muted);
+}
+
+.orch-disclosure[open] .orch-disclosure-chevron {
+  transform: rotate(180deg);
+}
+
+.orch-disclosure-body {
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--orch-hairline);
+  padding-top: 10px;
+}
+
+.orch-disclosure::details-content {
+  opacity: 0;
+  transition: opacity var(--motion-control), content-visibility var(--motion-control) allow-discrete;
+}
+
+.orch-disclosure[open]::details-content {
+  opacity: 1;
+}
+
+.orch-disclosure:not([open]) .orch-disclosure-body {
+  pointer-events: none;
+}
+
+.orch-doc-excerpt {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── Discussion Feed & Event Rows ──────────────────────────────────────── */
+.orch-msg {
+  padding: 12px 14px;
+  border-radius: var(--radius-container);
+  border: 1px solid var(--orch-hairline);
+  background: var(--bg-header);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.orch-msg-user {
+  background: var(--bubble-user);
+  border-color: transparent;
+}
+
+.orch-msg-body {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.orch-event-row {
+  padding: 9px 2px;
+  border-top: 1px solid var(--orch-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.orch-event-row:first-of-type {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.orch-attempt-row {
+  padding: 7px 0;
+  border-top: 1px solid var(--orch-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ── Option Cards & Layout Helpers ─────────────────────────────────────── */
+.orch-option-card {
+  background: var(--bg-header);
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-container);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color var(--motion-control), background-color var(--motion-control);
+}
+
+.orch-option-card:hover {
+  border-color: var(--border-input);
+}
+
+.orch-option-recommended {
+  border-color: color-mix(in srgb, var(--focus-ring) 45%, var(--border-primary));
+  background: var(--bg-card-elev);
+}
+
+.orch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orch-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.orch-flex-1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.orch-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.orch-muted {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.orch-error-text {
+  font-size: 12px;
+  color: var(--accent-red);
+  line-height: 1.45;
+}
+
+.orch-label-strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.orch-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.orch-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.orch-empty {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+  border-radius: var(--radius-container);
+  background: color-mix(in srgb, var(--bg-header) 45%, transparent);
+}
+
+.orch-empty-quiet {
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.orch-empty-state {
+  padding: 24px;
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.orch-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-header);
+  border: 1px solid var(--orch-hairline);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orch-empty-title {
+  margin: 10px 0 0;
+  font-size: 23px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.orch-empty-hint {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--text-muted);
+  max-width: 340px;
+  line-height: 1.55;
+}
+
+.orch-code-box {
+  background: var(--bg-result);
+  border: 1px solid var(--orch-hairline);
+  border-radius: var(--radius-control);
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.orch-divider {
+  height: 1px;
+  background: var(--orch-hairline);
+  border: none;
+  margin: 2px 0;
+}
+
+/* ── Purposeful Motion (docs/design.md §8) ─────────────────────────────── */
+@keyframes orch-surface-in {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+
+@keyframes orch-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .orch-section-stack,
+  .orch-banner,
+  .orch-toast,
+  .orch-hero-card,
+  .orch-msg {
+    animation: orch-surface-in var(--motion-surface);
+  }
+
+  .orch-dot-pulse {
+    animation: orch-pulse 1.8s var(--motion-ease) infinite;
+  }
+
+  .orch-btn:enabled:active {
+    scale: 0.98;
+  }
+}
+
+/* High-contrast theme hard-edge guarantee (docs/design.md §1 & §9) */
+body[data-theme^="contrast"] .orch-hero-card,
+body[data-theme^="contrast"] .orch-hero-confirm,
+body[data-theme^="contrast"] .orch-banner,
+body[data-theme^="contrast"] .orch-toast,
+body[data-theme^="contrast"] .orch-tab.active {
+  box-shadow: none;
+}
+
+body[data-theme^="contrast"] .orch-card,
+body[data-theme^="contrast"] .orch-card-subtle,
+body[data-theme^="contrast"] .orch-disclosure,
+body[data-theme^="contrast"] .orch-msg {
+  border-color: var(--border-primary);
+}

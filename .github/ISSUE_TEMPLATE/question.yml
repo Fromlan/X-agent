@@ -10,7 +10,7 @@ body:
         Before opening, please skim:
         - [`README.md`](../../README.md) / [`README.en.md`](../../README.en.md)
         - [`CHANGELOG.md`](../../CHANGELOG.md) (most recent version)
-        - [`CLAUDE.md`](../../CLAUDE.md) (development / internals)
+        - [`docs/agent.md`](../../docs/agent.md) (development / internals)
         - [`CONTEXT.md`](../../CONTEXT.md) (domain glossary)
         - Existing [Issues](../../issues) (your question may already be
           answered)
